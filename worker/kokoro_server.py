@@ -21,6 +21,40 @@ import wave
 
 STRESS = re.compile(r"[\sˈˌːˑ]")
 
+_backends = {}
+
+
+def cached_phonemizer(original):
+    """phonemizer.phonemize() builds a new espeak backend on every call, which takes about
+    0.5 s; kokoro_onnx calls it once per sentence and we once per word. Keep one backend per
+    language and settings. Calls with other options go to the original function."""
+    from phonemizer.backend import EspeakBackend
+    from phonemizer.separator import Separator
+
+    separator = Separator(phone="", syllable="", word=" ")
+
+    def phonemize(text, language="en-us", preserve_punctuation=False, with_stress=False, **rest):
+        if rest or not isinstance(text, (str, list)):
+            return original(
+                text,
+                language,
+                preserve_punctuation=preserve_punctuation,
+                with_stress=with_stress,
+                **rest,
+            )
+        key = (language, preserve_punctuation, with_stress)
+        backend = _backends.get(key)
+        if backend is None:
+            backend = EspeakBackend(
+                language, preserve_punctuation=preserve_punctuation, with_stress=with_stress
+            )
+            _backends[key] = backend
+        lines = [text] if isinstance(text, str) else text
+        out = backend.phonemize(lines, separator=separator, strip=False, njobs=1)
+        return out[0] if isinstance(text, str) else out
+
+    return phonemize
+
 
 def reply(message):
     sys.stdout.write(json.dumps(message) + "\n")
@@ -41,13 +75,17 @@ def write_wav(path, samples, sample_rate):
 
 
 def phoneme_counts(kokoro, words, lang):
-    counts = []
-    for word in words:
-        try:
-            counts.append(len(STRESS.sub("", kokoro.tokenizer.phonemize(word, lang))))
-        except Exception:
-            counts.append(None)
-    return counts
+    """Phonemes per word, in one espeak call for the whole sentence."""
+    import phonemizer
+
+    try:
+        normalized = [kokoro.tokenizer.normalize_text(word) or word for word in words]
+        phonemes = phonemizer.phonemize(
+            normalized, lang, preserve_punctuation=True, with_stress=True
+        )
+        return [len(STRESS.sub("", p)) for p in phonemes]
+    except Exception:
+        return [None] * len(words)
 
 
 def handle(kokoro, request):
@@ -81,6 +119,12 @@ def main():
         from kokoro_onnx import Kokoro
 
         kokoro = Kokoro(args.model, args.voices)
+        import kokoro_onnx.tokenizer as tokenizer
+        import phonemizer
+
+        fast = cached_phonemizer(phonemizer.phonemize)
+        phonemizer.phonemize = fast
+        tokenizer.phonemizer.phonemize = fast
     except Exception as error:  # noqa: BLE001 - report any load failure to the worker
         reply({"ready": False, "error": f"{type(error).__name__}: {error}"})
         return
