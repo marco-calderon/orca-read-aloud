@@ -16,7 +16,14 @@
   "execution": "trusted-worker",
   "main": "worker/main.ts",
   "pluginApi": 1,
-  "capabilities": [{ "kind": "storage:own" }, { "kind": "settings:own" }],
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    }
+  ],
   "contributes": {
     "customEditors": [
       {
@@ -26,6 +33,144 @@
         "entry": "editor/index.html",
         "priority": "option",
         "frame": "isolated"
+      }
+    ],
+    "settings": [
+      {
+        "key": "backend",
+        "title": "Voice backend",
+        "description": "Kokoro runs on this computer. Web Speech uses the voices of the system. The cloud voices need an API key below.",
+        "type": "string",
+        "default": "kokoro",
+        "enum": ["kokoro", "webspeech", "elevenlabs", "openai", "google"],
+        "enumLabels": [
+          "Kokoro (local)",
+          "Web Speech (system voices)",
+          "ElevenLabs",
+          "OpenAI",
+          "Google Cloud"
+        ]
+      },
+      {
+        "key": "voice",
+        "title": "Voice",
+        "description": "Voice name or id for the backend. Empty uses its default: Kokoro af_heart, OpenAI alloy, ElevenLabs Rachel, Google en-US-Neural2-F, Web Speech the system default.",
+        "type": "string",
+        "default": "",
+        "placeholder": "Default voice of the backend",
+        "maxLength": 200
+      },
+      {
+        "key": "speed",
+        "title": "Speed",
+        "description": "1 is normal speed.",
+        "type": "number",
+        "default": 1,
+        "minimum": 0.5,
+        "maximum": 2
+      },
+      {
+        "key": "volume",
+        "title": "Volume",
+        "type": "number",
+        "default": 1,
+        "minimum": 0,
+        "maximum": 1
+      },
+      {
+        "key": "language",
+        "title": "Language",
+        "description": "Language of the documents. One language for all files.",
+        "type": "string",
+        "default": "en-us",
+        "enum": ["en-us", "en-gb", "fr-fr", "it", "ja", "cmn"],
+        "enumLabels": [
+          "English (US)",
+          "English (UK)",
+          "French",
+          "Italian",
+          "Japanese",
+          "Mandarin Chinese"
+        ]
+      },
+      {
+        "key": "mode",
+        "title": "Reading mode",
+        "description": "Normal reads the text as written. Spoken and summary modes come in v1.1; until then they read in normal mode.",
+        "type": "string",
+        "default": "normal",
+        "enum": ["normal", "spoken", "summary"],
+        "enumLabels": ["Normal", "Spoken (v1.1)", "Summary (v1.1)"]
+      },
+      {
+        "key": "summaryWordLimit",
+        "title": "Summary: short paragraph limit",
+        "description": "For the v1.1 summary mode: paragraphs with fewer words than this are read as they are.",
+        "type": "integer",
+        "default": 40,
+        "minimum": 5,
+        "maximum": 500
+      },
+      {
+        "key": "wordColor",
+        "title": "Word highlight color",
+        "description": "Any CSS color, such as #ffd54f80. Empty uses the Orca theme.",
+        "type": "string",
+        "default": "",
+        "placeholder": "Orca theme",
+        "maxLength": 100
+      },
+      {
+        "key": "sentenceColor",
+        "title": "Sentence tint color",
+        "description": "Any CSS color. Empty uses the Orca theme.",
+        "type": "string",
+        "default": "",
+        "placeholder": "Orca theme",
+        "maxLength": 100
+      },
+      {
+        "key": "autoScroll",
+        "title": "Follow the voice",
+        "description": "Scroll to keep the spoken word in view. A manual scroll stops this until you press F or Follow.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "readCodeBlocks",
+        "title": "Read code blocks",
+        "description": "Read code and diagram source line by line. When off, the voice says \"Code block, N lines\" and skips it.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "shortcuts",
+        "title": "Keyboard shortcuts",
+        "description": "While the view has focus: Space play or pause, Esc stop, Left and Right sentence, Up and Down block, F follow.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "pythonPath",
+        "title": "Python for Kokoro",
+        "description": "Python that has kokoro_onnx. Empty finds the Python of the kokoro-tts install (~/.local/bin/kokoro-tts).",
+        "type": "string",
+        "default": "",
+        "placeholder": "Found from kokoro-tts",
+        "maxLength": 500
+      },
+      {
+        "key": "clearCache",
+        "title": "Clear the audio cache",
+        "description": "Turn on to delete the cached clips now. It turns itself off when done. The command Read Aloud: Clear Audio Cache does the same.",
+        "type": "boolean",
+        "default": false
+      }
+    ],
+    "commands": [
+      {
+        "id": "clearCache",
+        "title": "Read Aloud: Clear Audio Cache"
       }
     ]
   }

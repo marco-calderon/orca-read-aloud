@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { buildDocument, type SpeechDoc } from '../core/document.ts'
 import { sentenceText } from '../core/sentences.ts'
 import { ClipInbox } from './clips.ts'
 import { DocumentView, Gutter } from './DocumentView.tsx'
 import { loadHighlight, type Highlight } from './highlight.ts'
 import { Marks } from './marks.ts'
+import { BACKEND_LABELS, DEFAULTS, useSettings } from './settings.ts'
 import { Player, type PlayItem, type PlayerState } from './player.ts'
 import { Toolbar, type ToolbarActions } from './Toolbar.tsx'
 import { workerVoice } from './voices.ts'
@@ -59,14 +60,22 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
   const body = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const marks = useRef<Marks | null>(null)
+  const loaded = useSettings()
+  const settings = loaded ?? DEFAULTS
+  const settingsRef = useRef(settings)
+  settingsRef.current = settings
 
   useEffect(() => {
     source.onReplace((value) => setText(value))
   }, [source])
 
   const doc = useMemo(
-    () => buildDocument(text, { highlight: highlight ?? undefined }),
-    [text, highlight]
+    () =>
+      buildDocument(text, {
+        highlight: highlight ?? undefined,
+        readCode: settings.readCodeBlocks
+      }),
+    [text, highlight, settings.readCodeBlocks]
   )
   const items = useMemo(() => playItems(doc), [doc])
   const playable = useMemo(() => new Set(items.map((it) => it.block)), [items])
@@ -86,20 +95,22 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
 
   const player = useMemo(() => new Player(setState, setError), [])
   useEffect(() => player.setItems(items), [player, items])
+  const { backend, voice, speed, language, volume } = settings
   useEffect(() => {
-    player.setVoice(
-      workerVoice({ backend: 'kokoro', voice: 'af_heart', speed: 1, lang: 'en-us' }, inbox)
-    )
-  }, [player, inbox])
+    if (!loaded) return
+    player.setVoice(workerVoice({ backend, voice, speed, lang: language }, inbox))
+  }, [player, inbox, loaded, backend, voice, speed, language])
+  useEffect(() => player.setVolume(volume), [player, volume])
   useEffect(() => () => player.stop(), [player])
 
   useEffect(() => {
+    if (!loaded || backend !== 'kokoro') return
     // Starts the Kokoro helper while the person reads, so the first sentence comes quickly.
     orca.plugin.request('tts.status', {}, { timeoutMs: 60_000 }).then(
       (status) => !status.kokoro.ok && setError(`Kokoro: ${status.kokoro.error}`),
       () => undefined
     )
-  }, [])
+  }, [loaded, backend])
 
   useEffect(() => {
     marks.current = new Marks(body.current!)
@@ -110,10 +121,10 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
   useLayoutEffect(() => {
     const item = state.item >= 0 ? (items[state.item] ?? null) : null
     const el = marks.current?.show(item, state.status === 'idle' ? -1 : state.word) ?? null
-    if (el && following && state.status !== 'idle' && scroller.current) {
+    if (el && following && settings.autoScroll && state.status !== 'idle' && scroller.current) {
       keepInView(scroller.current, el, true)
     }
-  }, [state, items, doc, following])
+  }, [state, items, doc, following, settings.autoScroll])
 
   // A scroll the person makes stops follow until F or the Follow button.
   useEffect(() => {
@@ -170,7 +181,7 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (!settingsRef.current.shortcuts || e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target as HTMLElement | null
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
       const a = actionsRef.current
@@ -219,13 +230,25 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
   const activeBlock = state.item >= 0 ? (items[state.item]?.block ?? -1) : -1
 
   return (
-    <div className={`ra-root ${dark ? 'markdown-dark' : 'markdown-light'}`}>
+    <div
+      className={`ra-root ${dark ? 'markdown-dark' : 'markdown-light'}`}
+      style={
+        {
+          '--ra-word-color': settings.wordColor || undefined,
+          '--ra-sentence-color': settings.sentenceColor || undefined
+        } as CSSProperties
+      }
+    >
       <Toolbar
         state={state}
         empty={items.length === 0}
         following={following}
-        voiceLabel="Kokoro"
-        notice={null}
+        voiceLabel={`${BACKEND_LABELS[backend]}${voice ? ` · ${voice}` : ''}`}
+        notice={
+          settings.mode === 'normal'
+            ? null
+            : `${settings.mode === 'spoken' ? 'Spoken' : 'Summary'} mode comes in v1.1; reading as written.`
+        }
         actions={actions}
       />
       {error ? (
