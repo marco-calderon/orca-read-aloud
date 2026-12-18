@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { buildDocument, type SpeechDoc } from '../core/document.ts'
 import { sentenceText } from '../core/sentences.ts'
 import { ClipInbox } from './clips.ts'
 import { DocumentView, Gutter } from './DocumentView.tsx'
 import { loadHighlight, type Highlight } from './highlight.ts'
+import { Marks } from './marks.ts'
 import { Player, type PlayItem, type PlayerState } from './player.ts'
+import { Toolbar, type ToolbarActions } from './Toolbar.tsx'
 import { workerVoice } from './voices.ts'
 
 declare const RA_AUTOPLAY_CHECK: boolean
@@ -32,14 +34,31 @@ function useDark(): boolean {
   return dark
 }
 
+/** Scrolls `el` into the reading band of `scroller` when it has left it. */
+function keepInView(scroller: HTMLElement, el: HTMLElement, smooth: boolean): void {
+  const view = scroller.getBoundingClientRect()
+  const rect = el.getBoundingClientRect()
+  const top = rect.top - view.top
+  if (top >= view.height * 0.15 && rect.bottom - view.top <= view.height * 0.75) return
+  scroller.scrollTo({
+    top: scroller.scrollTop + top - view.height * 0.3,
+    behavior: smooth ? 'smooth' : 'instant'
+  })
+}
+
+const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End'])
+
 export function App(props: { source: DocSource; inbox: ClipInbox }) {
   const { source, inbox } = props
   const [text, setText] = useState(source.value)
   const [highlight, setHighlight] = useState<Highlight | null>(null)
   const [state, setState] = useState<PlayerState>({ status: 'idle', item: -1, word: -1 })
   const [error, setError] = useState<string | null>(null)
+  const [following, setFollowing] = useState(true)
   const dark = useDark()
   const body = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  const marks = useRef<Marks | null>(null)
 
   useEffect(() => {
     source.onReplace((value) => setText(value))
@@ -75,20 +94,6 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
   useEffect(() => () => player.stop(), [player])
 
   useEffect(() => {
-    if (!RA_AUTOPLAY_CHECK) return
-    const timer = setTimeout(() => player.play(0), 1500)
-    return () => clearTimeout(timer)
-  }, [player])
-  useEffect(() => {
-    if (RA_AUTOPLAY_CHECK)
-      console.error(`[ra-check] ${state.status} item=${state.item} word=${state.word}`)
-    if (RA_AUTOPLAY_CHECK && state.item >= 1 && state.status !== 'idle') player.stop()
-  }, [player, state])
-  useEffect(() => {
-    if (RA_AUTOPLAY_CHECK && error) console.error(`[ra-check] error ${error}`)
-  }, [error])
-
-  useEffect(() => {
     // Starts the Kokoro helper while the person reads, so the first sentence comes quickly.
     orca.plugin.request('tts.status', {}, { timeoutMs: 60_000 }).then(
       (status) => !status.kokoro.ok && setError(`Kokoro: ${status.kokoro.error}`),
@@ -96,31 +101,133 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
     )
   }, [])
 
+  useEffect(() => {
+    marks.current = new Marks(body.current!)
+    return () => marks.current?.dispose()
+  }, [])
+
+  // The highlight follows the player; the view follows the highlight unless the person scrolled.
+  useLayoutEffect(() => {
+    const item = state.item >= 0 ? (items[state.item] ?? null) : null
+    const el = marks.current?.show(item, state.status === 'idle' ? -1 : state.word) ?? null
+    if (el && following && state.status !== 'idle' && scroller.current) {
+      keepInView(scroller.current, el, true)
+    }
+  }, [state, items, doc, following])
+
+  // A scroll the person makes stops follow until F or the Follow button.
+  useEffect(() => {
+    const el = scroller.current!
+    const manual = () => {
+      if (player.current.status !== 'idle') setFollowing(false)
+    }
+    const onKey = (e: KeyboardEvent) => SCROLL_KEYS.has(e.key) && manual()
+    const onPointer = (e: PointerEvent) => e.target === el && manual()
+    el.addEventListener('wheel', manual, { passive: true })
+    el.addEventListener('touchmove', manual, { passive: true })
+    el.addEventListener('pointerdown', onPointer)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      el.removeEventListener('wheel', manual)
+      el.removeEventListener('touchmove', manual)
+      el.removeEventListener('pointerdown', onPointer)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [player])
+
+  /** The first sentence of the first block at the top of the view: where Space starts. */
+  const firstVisibleItem = (): number => {
+    const view = scroller.current?.getBoundingClientRect()
+    if (!view || !body.current) return 0
+    for (const el of body.current.querySelectorAll<HTMLElement>('[data-b]')) {
+      if (el.getBoundingClientRect().bottom > view.top + 8) {
+        const index = items.findIndex((it) => it.block >= Number(el.dataset.b))
+        if (index >= 0) return index
+      }
+    }
+    return 0
+  }
+
+  const actions: ToolbarActions = {
+    toggle: () => {
+      setError(null)
+      if (player.current.status === 'idle') setFollowing(true)
+      player.toggle(firstVisibleItem())
+    },
+    stop: () => player.stop(),
+    step: (delta, unit) => player.step(delta, unit),
+    follow: () => {
+      setFollowing(true)
+      const el = body.current?.querySelector<HTMLElement>('.ra-el-word, .ra-el-sentence')
+      const item = items[player.current.item]
+      const target =
+        el ?? body.current?.querySelector<HTMLElement>(`[data-e="${item?.words[0]?.el}"]`)
+      if (target && scroller.current) keepInView(scroller.current, target, true)
+    }
+  }
+  const actionsRef = useRef(actions)
+  actionsRef.current = actions
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      const a = actionsRef.current
+      const run: Record<string, () => void> = {
+        ' ': a.toggle,
+        Escape: a.stop,
+        ArrowLeft: () => a.step(-1, 'sentence'),
+        ArrowRight: () => a.step(1, 'sentence'),
+        ArrowUp: () => a.step(-1, 'block'),
+        ArrowDown: () => a.step(1, 'block'),
+        f: a.follow,
+        F: a.follow
+      }
+      const handler = run[e.key]
+      if (!handler) return
+      e.preventDefault()
+      // A focused toolbar button would also "click" on Space; the shortcut already ran.
+      if (e.key === ' ' && target?.closest('button')) (target as HTMLButtonElement).blur()
+      handler()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useEffect(() => {
+    if (!RA_AUTOPLAY_CHECK) return
+    const timer = setTimeout(() => player.play(0), 1500)
+    return () => clearTimeout(timer)
+  }, [player])
+  useEffect(() => {
+    if (RA_AUTOPLAY_CHECK)
+      console.error(
+        `[ra-check] ${state.status} item=${state.item} word=${state.word} marks=${CSS.highlights.get('ra-word')?.size}/${CSS.highlights.get('ra-sentence')?.size} text=${String(CSS.highlights.get('ra-word')?.values().next().value ?? '')}`
+      )
+    if (RA_AUTOPLAY_CHECK && state.item >= 1 && state.status !== 'idle') player.stop()
+  }, [player, state])
+  useEffect(() => {
+    if (RA_AUTOPLAY_CHECK && error) console.error(`[ra-check] error ${error}`)
+  }, [error])
+
   const playBlock = (block: number) => {
     setError(null)
+    setFollowing(true)
     player.play(items.findIndex((it) => it.block === block))
   }
   const activeBlock = state.item >= 0 ? (items[state.item]?.block ?? -1) : -1
-  const busy = state.status !== 'idle'
 
   return (
     <div className={`ra-root ${dark ? 'markdown-dark' : 'markdown-light'}`}>
-      <div className="ra-toolbar" role="toolbar" aria-label="Read aloud">
-        <button
-          type="button"
-          onClick={() => (busy ? player.stop() : playBlock(items[0]?.block ?? 0))}
-          disabled={items.length === 0}
-        >
-          {busy ? 'Stop' : 'Read all'}
-        </button>
-        <span className="ra-status">
-          {state.status === 'loading'
-            ? 'Preparing voice…'
-            : state.status === 'playing'
-              ? 'Reading'
-              : ''}
-        </span>
-      </div>
+      <Toolbar
+        state={state}
+        empty={items.length === 0}
+        following={following}
+        voiceLabel="Kokoro"
+        notice={null}
+        actions={actions}
+      />
       {error ? (
         <div className="ra-error" role="alert">
           {error}
@@ -129,7 +236,7 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
           </button>
         </div>
       ) : null}
-      <div className="markdown-preview ra-scroller">
+      <div ref={scroller} className="markdown-preview ra-scroller" tabIndex={-1}>
         <div ref={body} className="markdown-body" translate="no">
           <DocumentView tree={doc.tree} dark={dark} />
           <Gutter
