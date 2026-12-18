@@ -1,0 +1,10 @@
+{
+  "extends": "./.orca/types/tsconfig.json",
+  "compilerOptions": {
+    "jsxImportSource": "react",
+    "types": ["node", "orca", "orca-host", "orca-frame", "orca-worker", "orca-services"],
+    "typeRoots": ["./.orca/types", "./node_modules/@types"],
+    "skipLibCheck": true
+  },
+  "include": ["src", "worker"]
+}

@@ -1,0 +1,32 @@
+{
+  "manifestVersion": 2,
+  "id": "read-aloud",
+  "name": "Read Aloud",
+  "version": "0.1.0",
+  "description": "Reads a markdown document aloud and highlights each spoken word. Local Kokoro voices by default; Web Speech and cloud voices too.",
+  "author": {
+    "name": "Marco Calderon",
+    "url": "https://github.com/marco-calderon"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/marco-calderon/orca-read-aloud",
+  "engines": {
+    "orca": ">=1.4.300"
+  },
+  "execution": "trusted-worker",
+  "main": "worker/main.ts",
+  "pluginApi": 1,
+  "capabilities": [{ "kind": "storage:own" }, { "kind": "settings:own" }],
+  "contributes": {
+    "customEditors": [
+      {
+        "id": "read-aloud",
+        "title": "Read Aloud",
+        "extensions": [".md", ".markdown"],
+        "entry": "editor/index.html",
+        "priority": "option",
+        "frame": "isolated"
+      }
+    ]
+  }
+}
