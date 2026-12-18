@@ -231,9 +231,10 @@ body {
 
 /* Reading mode menu: the look of Orca's dropdown menus (popover surface, 12px corners, 13px
    items, a check at the left) with the --orca-* tokens. Only opacity and transform move. */
+/* Above the find bar and the narrow table of contents (z-index 30), so the menu covers them. */
 .ra-toolbar {
   position: relative;
-  z-index: 30;
+  z-index: 40;
 }
 
 .ra-mode {
