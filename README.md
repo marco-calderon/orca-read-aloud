@@ -8,6 +8,7 @@ highlights each word as it is spoken.
 - A play button at the left of each block. The voice reads from there to the end.
 - The spoken word is highlighted and its sentence is tinted. The view scrolls with the voice.
 - Find in the document with Cmd+F (Ctrl+F), like in Orca's preview.
+- A table of contents at the left, like in Orca's preview. It marks the section you read.
 - Voices: **Kokoro** (local, default), **Web Speech** (system voices), **ElevenLabs**,
   **OpenAI** and **Google Cloud**.
 
@@ -93,6 +94,18 @@ The find bar works like the one in Orca's markdown preview:
 - The play button in the bar reads from the sentence that holds the current match.
 - Esc or the X button closes the bar. Esc in the bar does not stop the voice. While you type in
   the bar, Space and the arrow keys do not control the voice.
+
+The **Table of Contents** button at the left of the toolbar opens the table of contents, like
+the one in Orca's markdown preview:
+
+- It lists the headings H1 to H5 as a tree. The arrow at the left of a heading collapses or
+  expands it. H1 to H4 in the panel header collapse to that level; H5 expands all.
+- Click a heading to show it at the top of the view. While the voice reads, this stops follow,
+  like a scroll. Press F or Follow to follow the voice again.
+- The marked heading is the section at the top of the view. While the view follows the voice,
+  it is the section the voice reads.
+- The play button at the right of a heading reads from that heading.
+- The X button or the toolbar button closes the panel. It has no keyboard shortcut, as in Orca.
 
 - Code and diagram blocks say "Code block, N lines" and are skipped. The **Read code blocks**
   setting reads them line by line.
