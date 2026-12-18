@@ -19,6 +19,7 @@ function playItems(doc: SpeechDoc): PlayItem[] {
   return doc.blocks.flatMap((block) =>
     block.sentences.map((s, sentence) => ({
       block: block.id,
+      kind: block.kind,
       sentence,
       text: sentenceText(block.words, s),
       words: block.words.slice(s.start, s.end)
@@ -110,6 +111,7 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
     )
   }, [player, inbox, loaded, backend, voice, speed, language])
   useEffect(() => player.setVolume(volume), [player, volume])
+  useEffect(() => player.setSpeed(speed), [player, speed])
   useEffect(() => () => player.stop(), [player])
 
   useEffect(() => {

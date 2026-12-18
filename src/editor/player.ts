@@ -1,10 +1,17 @@
 import type { Span } from '../core/timing.ts'
 import { wordAt } from '../core/timing.ts'
-import type { Word } from '../core/types.ts'
+import type { BlockKind, Word } from '../core/types.ts'
+import { pauseBetween } from './pauses.ts'
 import { PREFETCH, prefetchWindow, staleClips } from './prefetch.ts'
 
 /** One sentence in reading order. */
-export type PlayItem = { block: number; sentence: number; text: string; words: Word[] }
+export type PlayItem = {
+  block: number
+  kind: BlockKind
+  sentence: number
+  text: string
+  words: Word[]
+}
 
 export type Clip = { buffer: AudioBuffer; timings: Span[] }
 
@@ -33,6 +40,9 @@ export class Player {
   private ctx: AudioContext | null = null
   private gain: GainNode | null = null
   private volume = 1
+  private speed = 1
+  /** Resolves a pause between sentences that waits on a resume (live voices). */
+  private resumed: (() => void) | null = null
   private generation = 0
   private clips = new Map<number, { promise: Promise<Clip>; abort: AbortController }>()
   private source: AudioBufferSourceNode | null = null
@@ -61,6 +71,11 @@ export class Player {
     this.stop()
     this.voice = voice
     if (resumeAt >= 0) this.play(resumeAt)
+  }
+
+  /** The reading speed, which shortens or lengthens the pauses between sentences. */
+  setSpeed(speed: number): void {
+    this.speed = speed
   }
 
   setVolume(volume: number): void {
@@ -96,6 +111,8 @@ export class Player {
     if (this.state.status !== 'paused') return
     if (this.voice?.kind === 'live') this.voice.resume()
     else void this.ctx?.resume()
+    this.resumed?.()
+    this.resumed = null
     this.emit({ status: this.source || this.live ? 'playing' : 'loading' })
   }
 
@@ -154,6 +171,9 @@ export class Player {
         return
       }
       if (!alive()) return
+      const next = this.items[index + 1] ?? null
+      await this.silence(pauseBetween(this.items[index], next, this.speed))
+      if (!alive()) return
     }
     this.emit({ status: 'idle', item: -1, word: -1 })
   }
@@ -209,6 +229,36 @@ export class Player {
     })
   }
 
+  /** A pause between sentences. Clip voices play silence on the audio clock, so pause and stop
+   *  hold it too; live voices wait on a timer, then on a resume if the person paused. */
+  private silence(seconds: number): Promise<void> {
+    if (seconds <= 0) return Promise.resolve()
+    if (this.voice?.kind === 'live') {
+      return new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000)).then(() =>
+        this.state.status === 'paused'
+          ? new Promise<void>((resolve) => (this.resumed = resolve))
+          : undefined
+      )
+    }
+    const ctx = this.audio()
+    const buffer = ctx.createBuffer(
+      1,
+      Math.max(1, Math.round(ctx.sampleRate * seconds)),
+      ctx.sampleRate
+    )
+    return new Promise((resolve) => {
+      const source = ctx.createBufferSource()
+      source.buffer = buffer
+      source.connect(this.gain!)
+      source.onended = () => {
+        if (this.source === source) this.source = null
+        resolve()
+      }
+      this.source = source
+      source.start()
+    })
+  }
+
   private speakLive(voice: LiveVoice, index: number): Promise<void> {
     const abort = new AbortController()
     this.live = abort
@@ -234,6 +284,7 @@ export class Player {
     }
     this.live?.abort()
     this.live = null
+    this.resumed = null
     if (this.ctx?.state === 'suspended') void this.ctx.resume()
   }
 
