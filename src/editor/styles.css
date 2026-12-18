@@ -1,3 +1,12 @@
+/* Geist, the font Orca's own UI and markdown preview use; the frame cannot load Orca's copy.
+   SIL Open Font License 1.1, see fonts/Geist-OFL.txt. */
+@font-face {
+  font-family: 'Geist';
+  src: url('./fonts/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+}
+
 html,
 body,
 #root {
@@ -37,9 +46,11 @@ body {
   line-height: 1.7;
 }
 
+/* Orca's preview: a reading column of 60em, centered in the view. */
 .ra-scroller .markdown-body {
   position: relative;
-  max-width: 920px;
+  max-width: 60em;
+  margin: 0 auto;
 }
 
 .ra-toolbar {
@@ -156,30 +167,6 @@ body {
     transform: none;
     transition: opacity 100ms linear;
   }
-}
-
-.ra-mermaid-svg {
-  display: flex;
-  justify-content: center;
-  margin: 0 0 16px;
-}
-
-.ra-mermaid-svg svg {
-  max-width: 100%;
-  height: auto;
-}
-
-.markdown-body pre.shiki span {
-  color: var(--shiki-light);
-}
-
-.markdown-dark .markdown-body pre.shiki span {
-  color: var(--shiki-dark);
-}
-
-.markdown-dark .markdown-body pre code,
-.markdown-light .markdown-body pre code {
-  background: none;
 }
 
 /* Highlight colors: from the Orca theme unless the settings give their own (--ra-*-color). */
