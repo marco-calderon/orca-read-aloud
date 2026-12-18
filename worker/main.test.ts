@@ -134,3 +134,31 @@ test('a cloud sentence without a key fails with a message that names the setting
   )
   deactivate()
 })
+
+test('a block rewrite uses the language model from settings, then comes from the cache', async () => {
+  const fake = fakeOrca({ llm: 'anthropic', anthropicApiKey: 'sk-ant', llmModel: '' })
+  const calls: Record<string, unknown>[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    calls.push(JSON.parse(String(init.body)))
+    return new Response(
+      JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Short one.' }] })
+    )
+  }) as typeof fetch
+  try {
+    activate(fake.orca as never)
+    const rewrite = fake.handlers.get('llm.rewrite')!
+    const context = { panel: { id: 'p' }, signal: new AbortController().signal }
+    const input = { mode: 'summary', kind: 'paragraph', text: 'A long paragraph.' }
+    assert.deepEqual(await rewrite(input, context), { text: 'Short one.', cached: false })
+    assert.equal(calls[0].model, 'claude-haiku-5-5')
+    assert.deepEqual(await rewrite(input, context), { text: 'Short one.', cached: true })
+    assert.equal(calls.length, 1)
+    // Another mode is another rewrite.
+    await rewrite({ ...input, mode: 'spoken' }, context)
+    assert.equal(calls.length, 2)
+  } finally {
+    globalThis.fetch = realFetch
+    deactivate()
+  }
+})

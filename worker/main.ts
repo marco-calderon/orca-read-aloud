@@ -1,14 +1,26 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import type { SynthInput, SynthOutput } from '../src/protocol.ts'
+import type { RewriteInput, RewriteOutput, SynthInput, SynthOutput } from '../src/protocol.ts'
 import { cacheKey, ClipCache, type ClipMeta } from './cache.ts'
 import { DEFAULT_MODELS, synthesizeCloud, type CloudBackend } from './cloud.ts'
 import { findKokoroPython, KokoroHelper } from './kokoro.ts'
+import {
+  DEFAULT_LLM_MODELS,
+  findClaude,
+  Limiter,
+  PROMPT_VERSION,
+  rewriteText,
+  runClaudeCli,
+  type LlmBackend,
+  type LlmConfig
+} from './llm.ts'
 
 /** Base64 characters per `tts.chunk` post; Orca accepts at most 256 KiB a post. */
 const CHUNK_CHARS = 192 * 1024
 const CACHE_LIMIT_BYTES = 500 * 1024 * 1024
+/** Rewrites that run at once; the view asks for several blocks ahead. */
+const LLM_CONCURRENCY = 3
 
 let kokoro: KokoroHelper | null = null
 
@@ -113,6 +125,51 @@ export default function activate(orca: OrcaWorkerApi) {
     }
     output.chunks = postClip(orca, panel.id, output.clipId, hit.bytes)
     return output
+  })
+
+  const llmLimiter = new Limiter(LLM_CONCURRENCY)
+  /** Rewrites in progress, so two requests for one block share one model call. */
+  const rewriting = new Map<string, Promise<string>>()
+
+  const llmConfig = async (): Promise<LlmConfig> => {
+    const backend = await setting<LlmBackend>('llm', 'claude-cli')
+    return {
+      backend,
+      model: (await setting('llmModel', '')).trim() || DEFAULT_LLM_MODELS[backend],
+      apiKey: await setting('anthropicApiKey', ''),
+      ollamaUrl: await setting('ollamaUrl', ''),
+      claudePath:
+        backend === 'claude-cli' ? findClaude(home, await setting('claudePath', '')) : null,
+      claudeConfigDir:
+        (await setting('claudeConfigDir', '')).trim() || process.env.CLAUDE_CONFIG_DIR || ''
+    }
+  }
+
+  orca.panels.handle('llm.rewrite', async (input: RewriteInput): Promise<RewriteOutput> => {
+    const config = await llmConfig()
+    const key = cacheKey('rewrite', {
+      text: `${input.mode}|${input.kind}|${input.text}`,
+      backend: config.backend,
+      voice: `prompt-v${PROMPT_VERSION}`,
+      speed: 1,
+      lang: '',
+      model: config.model
+    })
+    const hit = cache.get(key)
+    if (hit) return { text: hit.bytes.toString('utf8'), cached: true }
+    let job = rewriting.get(key)
+    if (!job) {
+      // Not tied to one view's signal: the result goes to the cache for the next request.
+      job = llmLimiter
+        .run(() => rewriteText(input, config, { fetch, runClaude: runClaudeCli }))
+        .then((text) => {
+          cache.put(key, Buffer.from(text, 'utf8'), { mime: 'text/plain' })
+          return text
+        })
+        .finally(() => rewriting.delete(key))
+      rewriting.set(key, job)
+    }
+    return { text: await job, cached: false }
   })
 
   async function synthesize(
