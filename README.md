@@ -7,6 +7,7 @@ highlights each word as it is spoken.
   preview: GitHub tables and task lists, math, Mermaid diagrams and colored code.
 - A play button at the left of each block. The voice reads from there to the end.
 - The spoken word is highlighted and its sentence is tinted. The view scrolls with the voice.
+- Find in the document with Cmd+F (Ctrl+F), like in Orca's preview.
 - Voices: **Kokoro** (local, default), **Web Speech** (system voices), **ElevenLabs**,
   **OpenAI** and **Google Cloud**.
 
@@ -82,6 +83,16 @@ prepares the next blocks while one plays. Rewrites are cached with the audio cli
 | Left / Right | Previous / next sentence |
 | Up / Down | Previous / next block |
 | F | Follow the voice again after you scroll |
+| Cmd+F (Ctrl+F on Windows and Linux) | Find in the document. With the find bar open, it selects the text you look for. |
+
+The find bar works like the one in Orca's markdown preview:
+
+- Case does not matter. The bar shows the current match and the count, such as `3/12`.
+- Enter or the down arrow goes to the next match. Shift+Enter or the up arrow goes to the
+  previous match. At the last match, it goes back to the first.
+- The play button in the bar reads from the sentence that holds the current match.
+- Esc or the X button closes the bar. Esc in the bar does not stop the voice. While you type in
+  the bar, Space and the arrow keys do not control the voice.
 
 - Code and diagram blocks say "Code block, N lines" and are skipped. The **Read code blocks**
   setting reads them line by line.
