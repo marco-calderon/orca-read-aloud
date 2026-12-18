@@ -154,3 +154,55 @@ body {
 .markdown-light .markdown-body pre code {
   background: none;
 }
+
+/* Highlight colors: from the Orca theme unless the settings give their own (--ra-*-color). */
+.ra-root {
+  --ra-word: var(--ra-word-color, color-mix(in srgb, var(--orca-primary) 42%, transparent));
+  --ra-sentence: var(--ra-sentence-color, color-mix(in srgb, var(--orca-primary) 12%, transparent));
+}
+
+::highlight(ra-sentence) {
+  background-color: var(--ra-sentence);
+}
+
+::highlight(ra-word) {
+  background-color: var(--ra-word);
+}
+
+.markdown-body .ra-el-sentence {
+  outline: 2px solid var(--ra-sentence);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.markdown-body .ra-el-word {
+  outline: 2px solid var(--ra-word);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.ra-scroller:focus {
+  outline: none;
+}
+
+.ra-toolbar .ra-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--orca-foreground);
+}
+
+.ra-voice,
+.ra-notice {
+  color: var(--orca-muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ra-notice {
+  color: var(--orca-foreground);
+}
