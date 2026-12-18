@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { buildDocument } from '../core/document.ts'
 import { ClipInbox } from './clips.ts'
 import { DocumentView, Gutter } from './DocumentView.tsx'
+import { isFindShortcut, itemOfMatch } from './find.ts'
+import { FindBar, IS_MAC, useFind } from './FindBar.tsx'
 import { loadHighlight, type Highlight } from './highlight.ts'
 import { playItems } from './items.ts'
 import { Marks } from './marks.ts'
@@ -167,6 +169,44 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
     return 0
   }
 
+  const find = useFind({
+    body,
+    scroller,
+    revision: items,
+    // A step to a match is like a scroll: the view stops following the voice.
+    onNavigate: () => player.current.status !== 'idle' && setFollowing(false)
+  })
+  const findRef = useRef(find)
+  findRef.current = find
+
+  /** Plays from the sentence that holds the current match. */
+  const playMatch = () => {
+    const start = find.currentRange()?.startContainer
+    const from = start instanceof Element ? start : start?.parentElement
+    const word = from?.closest<HTMLElement>('[data-e]')
+    const block = from?.closest<HTMLElement>('[data-b]')
+    const index = itemOfMatch(
+      items,
+      word ? Number(word.dataset.e) : null,
+      block ? Number(block.dataset.b) : null
+    )
+    if (index < 0) return
+    setError(null)
+    setFollowing(true)
+    player.play(index)
+  }
+
+  // Cmd+F (Ctrl+F) opens the find bar, as in Orca's preview. The bar handles its own keys.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isFindShortcut(e, IS_MAC)) return
+      e.preventDefault()
+      findRef.current.show()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const actions: ToolbarActions = {
     toggle: () => {
       setError(null)
@@ -267,17 +307,20 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
           </button>
         </div>
       ) : null}
-      <div ref={scroller} className="markdown-preview ra-scroller" tabIndex={-1}>
-        <div ref={body} className="markdown-body" translate="no">
-          <DocumentView tree={doc.tree} dark={dark} />
-          <Gutter
-            body={body}
-            hoverArea={scroller}
-            playable={playable}
-            activeBlock={activeBlock}
-            revision={doc}
-            onPlay={playBlock}
-          />
+      <div className="ra-content">
+        <FindBar find={find} onPlay={playMatch} onClosed={() => scroller.current?.focus()} />
+        <div ref={scroller} className="markdown-preview ra-scroller" tabIndex={-1}>
+          <div ref={body} className="markdown-body" translate="no">
+            <DocumentView tree={doc.tree} dark={dark} />
+            <Gutter
+              body={body}
+              hoverArea={scroller}
+              playable={playable}
+              activeBlock={activeBlock}
+              revision={doc}
+              onPlay={playBlock}
+            />
+          </div>
         </div>
       </div>
     </div>

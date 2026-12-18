@@ -18,8 +18,16 @@ body {
   height: 100%;
 }
 
+.ra-content {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
 .ra-scroller {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow: auto;
   padding: 24px 32px 40vh 52px;
@@ -221,4 +229,105 @@ body {
 
 .ra-notice {
   color: var(--orca-foreground);
+}
+
+/* Find bar: the look of the find bar in Orca's markdown preview, with the --orca-* tokens. */
+.ra-find {
+  position: absolute;
+  top: 0;
+  right: 16px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: min(calc(100% - 32px), 460px);
+  padding: 0 2px 0 4px;
+  border: 1px solid var(--orca-border);
+  border-top: 0;
+  border-radius: 0 0 4px 4px;
+  background: var(--orca-background);
+  box-shadow: 0 2px 8px #00000029;
+}
+
+.ra-find-field {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  width: 220px;
+  min-width: 0;
+  margin: 3px 0;
+  border: 1px solid var(--orca-ring, var(--orca-border));
+  background: var(--orca-background);
+}
+
+.ra-find-input {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--orca-foreground);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.ra-find-input::placeholder {
+  color: var(--orca-muted-foreground);
+}
+
+.ra-find-status {
+  flex: none;
+  min-width: 0;
+  padding: 0 6px;
+  color: var(--orca-muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ra-find-button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--orca-muted-foreground);
+  cursor: pointer;
+}
+
+.ra-find-button:hover:not(:disabled) {
+  background: var(--orca-accent);
+  color: var(--orca-foreground);
+}
+
+.ra-find-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ra-find-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--orca-border);
+}
+
+/* Orca's search colors (yellow, orange for the current match). Painted above the word and
+   sentence highlights; the colors mix, so the spoken word stays visible under a match. */
+::highlight(ra-find) {
+  background-color: color-mix(in srgb, #facc15 50%, transparent);
+  color: inherit;
+}
+
+::highlight(ra-find-current) {
+  background-color: color-mix(in srgb, #fb923c 60%, transparent);
+  color: inherit;
 }
