@@ -11,14 +11,7 @@ export type Word = {
 /** A sentence is the half-open word range [start, end) of its block. */
 export type Sentence = { start: number; end: number }
 
-export type BlockKind =
-  | 'heading'
-  | 'paragraph'
-  | 'listItem'
-  | 'table'
-  | 'code'
-  | 'mermaid'
-  | 'math'
+export type BlockKind = 'heading' | 'paragraph' | 'listItem' | 'table' | 'code' | 'mermaid' | 'math'
 
 export type Block = {
   /** Block index in document order; the view marks the element with `data-b`. */

@@ -100,6 +100,7 @@ class SpeechWalker {
   }
 
   private element(node: Element, outer: Builder | null): Element {
+    hoistCodeMarks(node)
     const props = node.properties
     const kind = props.dataBlockKind as BlockKind | undefined
     let builder = outer
@@ -148,7 +149,8 @@ class SpeechWalker {
       ?.slice('language-'.length)
     const highlighted = this.options.highlight?.(textOf(code).replace(/\n$/, ''), lang)
     if (highlighted) {
-      pre.properties = { ...highlighted.properties }
+      const { class: className, ...rest } = highlighted.properties
+      pre.properties = { ...rest, className: className ? String(className).split(' ') : [] }
       pre.children = highlighted.children
     }
     pre.properties.dataB = builder.block.id
@@ -240,6 +242,17 @@ class SpeechWalker {
     builder.attached = false
     if (last) last.breakAfter = true
   }
+}
+
+/** remark-rehype puts a code node's data on the inner `code`; the block is the whole `pre`. */
+function hoistCodeMarks(node: Element): void {
+  if (node.tagName !== 'pre') return
+  const code = node.children.find((c): c is Element => c.type === 'element')
+  if (!code || code.properties.dataBlockKind === undefined) return
+  node.properties.dataBlockKind = code.properties.dataBlockKind
+  node.properties.dataLines = code.properties.dataLines
+  delete code.properties.dataBlockKind
+  delete code.properties.dataLines
 }
 
 function h(
