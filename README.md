@@ -6,6 +6,8 @@ highlights each word as it is spoken.
 - A **Read Aloud** view for `.md` files, beside Source. It renders the file like Orca's
   preview: GitHub tables and task lists, math, Mermaid diagrams and colored code.
 - A play button at the left of each block. The voice reads from there to the end.
+- A reading mode menu in the toolbar: Normal, Spoken (a language model rewrites each block)
+  or Summary.
 - The spoken word is highlighted and its sentence is tinted. The view scrolls with the voice.
 - Find in the document with Cmd+F (Ctrl+F), like in Orca's preview.
 - A table of contents at the left, like in Orca's preview. It marks the section you read.
@@ -56,7 +58,15 @@ plain text in Orca's settings.
 
 ## Reading modes
 
-Set **Reading mode** in **Settings → Plugins → Read Aloud**.
+Pick the mode in the menu at the right of the toolbar, beside the voice name, or set
+**Reading mode** in **Settings → Plugins → Read Aloud**. The menu writes the same setting, so
+the two always agree.
+
+- If the voice is reading, it starts again in the new mode at the start of the same block.
+- If the voice is paused, it stops at the start of that block. Space reads from there.
+- In the open menu, the Up and Down arrows, Home and End move, a letter goes to the mode with
+  that letter, and Enter or Space selects. Esc or a click outside closes the menu. Esc in the
+  menu does not stop the voice, and the player keys do not work until the menu closes.
 
 | Mode | What you hear | Highlight |
 |---|---|---|
