@@ -1,0 +1,156 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--orca-background);
+  color: var(--orca-foreground);
+  font-family: var(--orca-font-sans);
+  font-size: 14px;
+}
+
+.ra-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.ra-scroller {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 24px 32px 40vh 52px;
+  line-height: 1.7;
+}
+
+.ra-scroller .markdown-body {
+  position: relative;
+  max-width: 920px;
+}
+
+.ra-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--orca-border);
+  background: var(--orca-card);
+  font-size: 12px;
+}
+
+.ra-toolbar button {
+  font: inherit;
+  color: var(--orca-secondary-foreground);
+  background: var(--orca-secondary);
+  border: 1px solid var(--orca-border);
+  border-radius: calc(var(--orca-radius, 6px) - 2px);
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.ra-toolbar button:hover:not(:disabled) {
+  background: var(--orca-accent);
+  color: var(--orca-accent-foreground);
+}
+
+.ra-toolbar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ra-toolbar button[aria-pressed='true'] {
+  background: var(--orca-primary);
+  color: var(--orca-primary-foreground);
+}
+
+.ra-status {
+  margin-left: 4px;
+  color: var(--orca-muted-foreground);
+}
+
+.ra-spacer {
+  flex: 1;
+}
+
+.ra-error {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--orca-destructive-foreground);
+  background: var(--orca-destructive);
+}
+
+.ra-error button {
+  margin-left: auto;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.ra-gutter {
+  position: absolute;
+  top: 0;
+  left: -34px;
+  width: 0;
+  height: 0;
+}
+
+.ra-play {
+  position: absolute;
+  left: 0;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--orca-muted-foreground);
+  background: transparent;
+  opacity: 0.6;
+  cursor: pointer;
+  transition: opacity 120ms ease-out;
+}
+
+.ra-play:hover,
+.ra-play:focus-visible {
+  opacity: 1;
+  color: var(--orca-primary-foreground);
+  background: var(--orca-primary);
+}
+
+.ra-play-active {
+  opacity: 1;
+  color: var(--orca-primary);
+}
+
+.ra-mermaid-svg {
+  display: flex;
+  justify-content: center;
+  margin: 0 0 16px;
+}
+
+.ra-mermaid-svg svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown-body pre.shiki span {
+  color: var(--shiki-light);
+}
+
+.markdown-dark .markdown-body pre.shiki span {
+  color: var(--shiki-dark);
+}
+
+.markdown-dark .markdown-body pre code,
+.markdown-light .markdown-body pre code {
+  background: none;
+}

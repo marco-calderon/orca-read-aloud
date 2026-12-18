@@ -1,0 +1,247 @@
+import type { Span } from '../core/timing.ts'
+import { wordAt } from '../core/timing.ts'
+import type { Word } from '../core/types.ts'
+
+/** One sentence in reading order. */
+export type PlayItem = { block: number; sentence: number; text: string; words: Word[] }
+
+export type Clip = { buffer: AudioBuffer; timings: Span[] }
+
+/** A backend that makes audio the view plays (Kokoro and the cloud voices). */
+export type ClipVoice = {
+  kind: 'clip'
+  prepare(item: PlayItem, ctx: AudioContext, signal: AbortSignal): Promise<Clip>
+}
+
+/** A backend that plays by itself and reports words as it goes (Web Speech). */
+export type LiveVoice = {
+  kind: 'live'
+  speak(item: PlayItem, onWord: (word: number) => void, signal: AbortSignal): Promise<void>
+  pause(): void
+  resume(): void
+}
+
+export type Voice = ClipVoice | LiveVoice
+
+export type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused'
+export type PlayerState = { status: PlayerStatus; item: number; word: number }
+
+/** Sentences prepared ahead of the one playing. */
+const PREFETCH = 2
+
+export class Player {
+  private items: PlayItem[] = []
+  private voice: Voice | null = null
+  private ctx: AudioContext | null = null
+  private gain: GainNode | null = null
+  private volume = 1
+  private generation = 0
+  private clips = new Map<number, { promise: Promise<Clip>; abort: AbortController }>()
+  private source: AudioBufferSourceNode | null = null
+  private live: AbortController | null = null
+  private frame = 0
+  private state: PlayerState = { status: 'idle', item: -1, word: -1 }
+  private listener: (state: PlayerState) => void
+  private onError: (message: string) => void
+
+  constructor(listener: (state: PlayerState) => void, onError: (message: string) => void) {
+    this.listener = listener
+    this.onError = onError
+  }
+
+  get current(): PlayerState {
+    return this.state
+  }
+
+  setItems(items: PlayItem[]): void {
+    this.stop()
+    this.items = items
+  }
+
+  setVoice(voice: Voice): void {
+    const resumeAt = this.state.status === 'idle' ? -1 : this.state.item
+    this.stop()
+    this.voice = voice
+    if (resumeAt >= 0) this.play(resumeAt)
+  }
+
+  setVolume(volume: number): void {
+    this.volume = volume
+    if (this.gain) this.gain.gain.value = volume
+  }
+
+  /** Plays from sentence `index` to the end of the document. */
+  play(index: number): void {
+    if (!this.voice || index < 0 || index >= this.items.length) return
+    this.halt()
+    const generation = ++this.generation
+    this.emit({ status: 'loading', item: index, word: -1 })
+    void this.run(index, generation)
+  }
+
+  toggle(fallbackIndex: number): void {
+    const { status, item } = this.state
+    if (status === 'playing' || status === 'loading') this.pause()
+    else if (status === 'paused') this.resume()
+    else this.play(item >= 0 ? item : fallbackIndex)
+  }
+
+  pause(): void {
+    if (this.state.status !== 'playing' && this.state.status !== 'loading') return
+    if (this.voice?.kind === 'live') this.voice.pause()
+    else void this.ctx?.suspend()
+    this.emit({ status: 'paused' })
+  }
+
+  resume(): void {
+    if (this.state.status !== 'paused') return
+    if (this.voice?.kind === 'live') this.voice.resume()
+    else void this.ctx?.resume()
+    this.emit({ status: this.source || this.live ? 'playing' : 'loading' })
+  }
+
+  stop(): void {
+    this.halt()
+    this.generation += 1
+    for (const clip of this.clips.values()) clip.abort.abort()
+    this.clips.clear()
+    this.emit({ status: 'idle', word: -1 })
+  }
+
+  /** Moves by `delta` sentences, or to the start of the next or previous block. */
+  step(delta: number, unit: 'sentence' | 'block'): void {
+    const from = Math.max(0, this.state.item)
+    let to = from + delta
+    if (unit === 'block') {
+      const block = this.items[from]?.block ?? 0
+      if (delta > 0) {
+        to = this.items.findIndex((it) => it.block > block)
+      } else {
+        const startOfBlock = this.items.findIndex((it) => it.block === block)
+        const prevBlock = this.items[startOfBlock - 1]?.block
+        to = prevBlock === undefined ? 0 : this.items.findIndex((it) => it.block === prevBlock)
+      }
+    }
+    if (to < 0 || to >= this.items.length) return
+    if (this.state.status === 'idle') {
+      this.emit({ item: to, word: -1 })
+      return
+    }
+    this.play(to)
+  }
+
+  private async run(start: number, generation: number): Promise<void> {
+    const alive = () => generation === this.generation
+    for (let index = start; index < this.items.length; index += 1) {
+      this.emit({
+        status: this.state.status === 'paused' ? 'paused' : 'loading',
+        item: index,
+        word: -1
+      })
+      try {
+        if (this.voice?.kind === 'live') {
+          await this.speakLive(this.voice, index)
+        } else if (this.voice) {
+          this.prefetch(index)
+          const clip = await this.clips.get(index)!.promise
+          if (!alive()) return
+          this.dropBefore(index)
+          await this.playClip(clip, index, generation)
+        }
+      } catch (error) {
+        if (!alive()) return
+        this.onError(error instanceof Error ? error.message : String(error))
+        this.stop()
+        return
+      }
+      if (!alive()) return
+    }
+    this.emit({ status: 'idle', item: -1, word: -1 })
+  }
+
+  private prefetch(index: number): void {
+    const voice = this.voice
+    if (voice?.kind !== 'clip') return
+    const ctx = this.audio()
+    for (let i = index; i <= index + PREFETCH && i < this.items.length; i += 1) {
+      if (this.clips.has(i)) continue
+      const abort = new AbortController()
+      const promise = voice.prepare(this.items[i], ctx, abort.signal)
+      promise.catch(() => undefined)
+      this.clips.set(i, { promise, abort })
+    }
+  }
+
+  private dropBefore(index: number): void {
+    for (const key of this.clips.keys()) if (key < index) this.clips.delete(key)
+  }
+
+  private playClip(clip: Clip, index: number, generation: number): Promise<void> {
+    const ctx = this.audio()
+    return new Promise((resolve) => {
+      const source = ctx.createBufferSource()
+      source.buffer = clip.buffer
+      source.connect(this.gain!)
+      this.source = source
+      const startedAt = ctx.currentTime
+      source.onended = () => {
+        cancelAnimationFrame(this.frame)
+        if (this.source === source) this.source = null
+        resolve()
+      }
+      source.start()
+      if (this.state.status !== 'paused') this.emit({ status: 'playing' })
+      this.prefetch(index + 1)
+      const tick = () => {
+        if (generation !== this.generation) return
+        const word = wordAt(clip.timings, ctx.currentTime - startedAt)
+        if (word !== this.state.word) this.emit({ word })
+        this.frame = requestAnimationFrame(tick)
+      }
+      tick()
+    })
+  }
+
+  private speakLive(voice: LiveVoice, index: number): Promise<void> {
+    const abort = new AbortController()
+    this.live = abort
+    if (this.state.status !== 'paused') this.emit({ status: 'playing' })
+    return voice
+      .speak(this.items[index], (word) => this.emit({ word }), abort.signal)
+      .finally(() => {
+        if (this.live === abort) this.live = null
+      })
+  }
+
+  /** Silences what plays now without touching prepared clips. */
+  private halt(): void {
+    cancelAnimationFrame(this.frame)
+    if (this.source) {
+      this.source.onended = null
+      try {
+        this.source.stop()
+      } catch {
+        // never started
+      }
+      this.source = null
+    }
+    this.live?.abort()
+    this.live = null
+    if (this.ctx?.state === 'suspended') void this.ctx.resume()
+  }
+
+  private audio(): AudioContext {
+    if (!this.ctx) {
+      this.ctx = new AudioContext()
+      this.gain = this.ctx.createGain()
+      this.gain.gain.value = this.volume
+      this.gain.connect(this.ctx.destination)
+    }
+    return this.ctx
+  }
+
+  private emit(change: Partial<PlayerState>): void {
+    this.state = { ...this.state, ...change }
+    this.listener(this.state)
+  }
+}
