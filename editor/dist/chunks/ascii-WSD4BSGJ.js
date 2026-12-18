@@ -1,1 +1,0 @@
-import{i as n,q as e}from"./chunk-GNBNR4P7.js";import"./chunk-V3VT3Q54.js";import"./chunk-DCANE7XH.js";function a(r,i,o){let t=new n(0,0,o.styleCells);return e(t,0,0,i.text),t.ownership?.finish(0,0,[]),t.toString()}export{a as ascii};
