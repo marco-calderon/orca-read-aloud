@@ -103,7 +103,14 @@ export class KokoroHelper {
 
   /** Writes a WAV of `text` to `out`. Skips the work when `signal` aborts before its turn. */
   synth(
-    request: { text: string; words: string[]; voice: string; speed: number; lang: string; out: string },
+    request: {
+      text: string
+      words: string[]
+      voice: string
+      speed: number
+      lang: string
+      out: string
+    },
     signal?: AbortSignal
   ): Promise<KokoroSynth> {
     const run = async () => {

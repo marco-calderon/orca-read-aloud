@@ -1,65 +1,139 @@
 import type { OrcaWorkerApi } from 'orca/worker'
-import { mkdirSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SynthInput, SynthOutput } from '../src/protocol.ts'
+import { cacheKey, ClipCache, type ClipMeta } from './cache.ts'
 import { findKokoroPython, KokoroHelper } from './kokoro.ts'
 
 /** Base64 characters per `tts.chunk` post; Orca accepts at most 256 KiB a post. */
 const CHUNK_CHARS = 192 * 1024
+const CACHE_LIMIT_BYTES = 500 * 1024 * 1024
 
 let kokoro: KokoroHelper | null = null
 
+export function cacheDir(home: string, platform: string, xdg: string | undefined): string {
+  if (platform === 'darwin') return join(home, 'Library', 'Caches', 'orca-read-aloud')
+  return join(xdg || join(home, '.cache'), 'orca-read-aloud')
+}
+
 export default function activate(orca: OrcaWorkerApi) {
   const home = process.env.HOME ?? ''
-  const clipDir = join(tmpdir(), 'orca-read-aloud')
-  mkdirSync(clipDir, { recursive: true })
-  let clipCount = 0
+  const cache = new ClipCache(cacheDir(home, process.platform, process.env.XDG_CACHE_HOME))
+  cache.prune(CACHE_LIMIT_BYTES)
+  let kokoroPython: string | null = null
 
-  const helper = (): KokoroHelper => {
-    if (kokoro) return kokoro
-    const python = findKokoroPython(home, '')
-    if (!python) throw codeError('unavailable', 'kokoro-tts is not installed')
-    kokoro = new KokoroHelper(python, home, (m) => orca.log(m))
+  const setting = async <T>(key: string, fallback: T): Promise<T> => {
+    const value = await orca.settings.get(key)
+    return value === undefined || value === null ? fallback : (value as T)
+  }
+
+  const helper = async (): Promise<KokoroHelper> => {
+    const python = findKokoroPython(home, await setting('pythonPath', ''))
+    if (!python) {
+      throw codeError(
+        'unavailable',
+        'Kokoro is not installed: no ~/.local/bin/kokoro-tts. Install kokoro-tts or set "Python for Kokoro".'
+      )
+    }
+    if (kokoro && kokoroPython !== python) {
+      kokoro.stop()
+      kokoro = null
+    }
+    kokoroPython = python
+    kokoro ??= new KokoroHelper(python, home, (m) => orca.log(m))
     return kokoro
   }
 
+  const clearCache = () => {
+    const removed = cache.clear()
+    orca.log(`cleared ${removed} cached clips`)
+    return removed
+  }
+
+  orca.settings.onDidChange(async ({ key }) => {
+    if (key === 'clearCache' && (await orca.settings.get('clearCache')) === true) {
+      clearCache()
+      await orca.settings.set('clearCache', false)
+    }
+    if (key === 'pythonPath') {
+      kokoro?.stop()
+      kokoro = null
+    }
+  })
+
+  orca.commands.register('clearCache', () => {
+    const removed = clearCache()
+    return `Read Aloud: removed ${removed} cached ${removed === 1 ? 'clip' : 'clips'}.`
+  })
+
+  orca.panels.handle('cache.clear', () => ({ removed: clearCache() }))
+
   orca.panels.handle('tts.status', async () => {
-    const python = findKokoroPython(home, '')
     try {
-      await helper().start()
-      return { kokoro: { ok: true, python, error: null } }
+      const h = await helper()
+      await h.start()
+      return { kokoro: { ok: true, python: kokoroPython, error: null } }
     } catch (error) {
-      return { kokoro: { ok: false, python, error: (error as Error).message } }
+      return { kokoro: { ok: false, python: kokoroPython, error: (error as Error).message } }
     }
   })
 
   orca.panels.handle('tts.synth', async (input: SynthInput, { panel, signal }) => {
-    const clipId = `clip-${Date.now()}-${clipCount++}`
-    const out = join(clipDir, `${clipId}.wav`)
-    const result = await helper().synth(
+    const key = cacheKey('audio', {
+      text: input.text,
+      backend: input.backend,
+      voice: input.voice,
+      speed: input.speed,
+      lang: input.lang,
+      model: ''
+    })
+    let hit = cache.get(key)
+    const cached = hit !== null
+    if (!hit) {
+      hit = await synthesize(input, cache.pathOf(key) + '.wav', signal)
+      cache.put(key, hit.bytes, hit.meta)
+    }
+    const output: SynthOutput = {
+      clipId: `${key.slice(0, 16)}-${Date.now().toString(36)}`,
+      chunks: 0,
+      mime: hit.meta.mime,
+      duration: hit.meta.duration ?? null,
+      phonemes: hit.meta.phonemes ?? null,
+      timings: hit.meta.timings ?? null,
+      cached
+    }
+    output.chunks = postClip(orca, panel.id, output.clipId, hit.bytes)
+    return output
+  })
+
+  async function synthesize(
+    input: SynthInput,
+    scratch: string,
+    signal: AbortSignal
+  ): Promise<{ bytes: Buffer; meta: ClipMeta }> {
+    if (input.backend !== 'kokoro') {
+      throw codeError('invalid_params', `The ${input.backend} voice is not available yet.`)
+    }
+    const result = await (
+      await helper()
+    ).synth(
       {
         text: input.text,
         words: input.words,
         voice: input.voice || 'af_heart',
         speed: input.speed || 1,
         lang: input.lang || 'en-us',
-        out
+        out: scratch
       },
       signal
     )
-    const chunks = postClip(orca, panel.id, clipId, readFileSync(out))
-    const output: SynthOutput = {
-      clipId,
-      chunks,
-      mime: 'audio/wav',
-      duration: result.duration,
-      phonemes: result.phonemes,
-      timings: null,
-      cached: false
+    const bytes = readFileSync(scratch)
+    rmSync(scratch, { force: true })
+    return {
+      bytes,
+      meta: { mime: 'audio/wav', duration: result.duration, phonemes: result.phonemes }
     }
-    return output
-  })
+  }
 }
 
 export function deactivate() {
