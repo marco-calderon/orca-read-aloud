@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { PlayerState } from './player.ts'
+import { TOC_ICON } from './TocPanel.tsx'
 
 const ICONS = {
   prevBlock: 'M19 20 9 12l10-8v16Z M5 19V5',
@@ -32,19 +33,21 @@ function Icon(props: { path: string }) {
 
 function Tool(props: {
   label: string
-  keys: string
+  keys?: string
   icon: string
   onClick: () => void
   disabled?: boolean
+  pressed?: boolean
   children?: ReactNode
 }) {
   return (
     <button
       type="button"
       className="ra-tool"
-      title={`${props.label} (${props.keys})`}
+      title={props.keys ? `${props.label} (${props.keys})` : props.label}
       aria-label={props.label}
       aria-keyshortcuts={props.keys}
+      aria-pressed={props.pressed}
       disabled={props.disabled}
       onClick={props.onClick}
     >
@@ -59,6 +62,7 @@ export type ToolbarActions = {
   stop(): void
   step(delta: number, unit: 'sentence' | 'block'): void
   follow(): void
+  toggleToc(): void
 }
 
 export function Toolbar(props: {
@@ -67,9 +71,10 @@ export function Toolbar(props: {
   following: boolean
   voiceLabel: string
   notice: string | null
+  tocOpen: boolean
   actions: ToolbarActions
 }) {
-  const { state, empty, following, voiceLabel, notice, actions } = props
+  const { state, empty, following, voiceLabel, notice, tocOpen, actions } = props
   const running = state.status === 'playing' || state.status === 'loading'
   const status =
     state.status === 'loading'
@@ -134,6 +139,12 @@ export function Toolbar(props: {
         </Tool>
       ) : null}
       <span className="ra-voice">{voiceLabel}</span>
+      <Tool
+        label="Table of Contents"
+        icon={TOC_ICON}
+        pressed={tocOpen}
+        onClick={actions.toggleToc}
+      />
     </div>
   )
 }

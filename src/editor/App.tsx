@@ -11,6 +11,8 @@ import { BACKEND_LABELS, DEFAULTS, useSettings } from './settings.ts'
 import { Player, type PlayerState } from './player.ts'
 import { Toolbar, type ToolbarActions } from './Toolbar.tsx'
 import { Rewriter, webSpeechVoice, withRewrites, workerVoice } from './voices.ts'
+import { headingAt, headingOfBlock, tableOfContents, tocRows } from './toc.ts'
+import { TocPanel } from './TocPanel.tsx'
 
 declare const RA_AUTOPLAY_CHECK: boolean
 declare const RA_CHECK_BACKEND: string
@@ -49,6 +51,7 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
   const [state, setState] = useState<PlayerState>({ status: 'idle', item: -1, word: -1 })
   const [error, setError] = useState<string | null>(null)
   const [following, setFollowing] = useState(true)
+  const [tocOpen, setTocOpen] = useState(false)
   const dark = useDark()
   const body = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -74,6 +77,7 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
   const mode = (RA_CHECK_MODE || settings.mode) as typeof settings.mode
   const items = useMemo(() => playItems(doc, mode, summaryWordLimit), [doc, mode, summaryWordLimit])
   const playable = useMemo(() => new Set(items.map((it) => it.block)), [items])
+  const toc = useMemo(() => tableOfContents(doc), [doc])
 
   useEffect(() => {
     const langs = [...text.matchAll(/^\s*(?:```|~~~)\s*([\w+#-]+)/gm)].map((m) => m[1])
@@ -215,6 +219,7 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
     },
     stop: () => player.stop(),
     step: (delta, unit) => player.step(delta, unit),
+    toggleToc: () => setTocOpen((o) => !o),
     follow: () => {
       setFollowing(true)
       const el = body.current?.querySelector<HTMLElement>('.ra-el-word, .ra-el-sentence')
@@ -281,6 +286,47 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
   }
   const activeBlock = state.item >= 0 ? (items[state.item]?.block ?? -1) : -1
 
+  // Table of contents. The active entry is the section the voice reads while the view follows
+  // it, else the section at the top of the view.
+  const [viewHeading, setViewHeading] = useState(-1)
+  useEffect(() => {
+    const el = scroller.current
+    if (!tocOpen || !el) return
+    let frame = 0
+    const measure = () => {
+      frame = 0
+      const view = el.getBoundingClientRect()
+      const tops = tocRows(toc, new Set()).flatMap(({ entry }) => {
+        const h = body.current?.querySelector(`[data-b="${entry.block}"]`)
+        return h ? [{ block: entry.block, top: h.getBoundingClientRect().top - view.top }] : []
+      })
+      setViewHeading(headingAt(tops, Math.max(24, view.height * 0.15)))
+    }
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(measure)
+    }
+    measure()
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      cancelAnimationFrame(frame)
+    }
+  }, [tocOpen, toc])
+  const readingFollowed = state.status !== 'idle' && following && settings.autoScroll
+  const tocActive =
+    readingFollowed && activeBlock >= 0 ? headingOfBlock(toc, activeBlock) : viewHeading
+
+  /** Puts a heading at the top of the view, as Orca's preview does: at once, 12px below the
+   *  edge. Like any scroll the person makes, it stops follow. */
+  const goToHeading = (block: number) => {
+    const el = scroller.current
+    const heading = body.current?.querySelector<HTMLElement>(`[data-b="${block}"]`)
+    if (!el || !heading) return
+    if (player.current.status !== 'idle') setFollowing(false)
+    const top = heading.getBoundingClientRect().top - el.getBoundingClientRect().top
+    el.scrollTo({ top: Math.max(0, el.scrollTop + top - 12), behavior: 'instant' })
+  }
+
   return (
     <div
       className={`ra-root ${dark ? 'markdown-dark' : 'markdown-light'}`}
@@ -297,6 +343,7 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
         following={following}
         voiceLabel={`${BACKEND_LABELS[backend]}${voice ? ` · ${voice}` : ''}`}
         notice={mode === 'spoken' ? 'Spoken mode' : mode === 'summary' ? 'Summary mode' : null}
+        tocOpen={tocOpen}
         actions={actions}
       />
       {error ? (
@@ -308,6 +355,15 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
         </div>
       ) : null}
       <div className="ra-content">
+        <TocPanel
+          open={tocOpen}
+          toc={toc}
+          active={tocActive}
+          playable={playable}
+          onNavigate={goToHeading}
+          onPlay={playBlock}
+          onClose={() => setTocOpen(false)}
+        />
         <FindBar find={find} onPlay={playMatch} onClosed={() => scroller.current?.focus()} />
         <div ref={scroller} className="markdown-preview ra-scroller" tabIndex={-1}>
           <div ref={body} className="markdown-body" translate="no">

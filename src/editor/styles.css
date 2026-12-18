@@ -410,3 +410,301 @@ body {
     transform: none;
   }
 }
+
+/* Table of contents: the panel of Orca's markdown preview, with the --orca-* tokens. Orca opens
+   it with a width transition; here only transform and opacity move, and the text makes room at
+   once. */
+.ra-content {
+  container-type: inline-size;
+}
+
+.ra-toolbar .ra-tool[aria-pressed='true'] {
+  background: var(--orca-accent);
+  color: var(--orca-accent-foreground);
+}
+
+.ra-toc {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 240px;
+  min-height: 0;
+  border-right: 1px solid color-mix(in srgb, var(--orca-border) 72%, transparent);
+  background: color-mix(in srgb, var(--orca-background) 88%, var(--orca-muted));
+  transition:
+    opacity 160ms ease-out,
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ra-toc[data-state='closed'] {
+  opacity: 0;
+  transform: translateX(-8px);
+  pointer-events: none;
+  transition-duration: 160ms;
+}
+
+@starting-style {
+  .ra-toc[data-state='open'] {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
+/* A narrow view: the panel lies above the text, as in Orca. */
+@container (width <= 560px) {
+  .ra-toc {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    box-shadow: 10px 0 24px #00000024;
+  }
+}
+
+.ra-toc-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px 0 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--orca-border) 72%, transparent);
+  color: var(--orca-muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ra-toc-header-icon {
+  flex-shrink: 0;
+}
+
+.ra-toc-header > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ra-toc-actions,
+.ra-toc-levels {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ra-toc-actions {
+  margin-left: auto;
+}
+
+.ra-toc-level,
+.ra-toc-icon-button {
+  display: inline-grid;
+  place-items: center;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: calc(var(--orca-radius, 6px) - 2px);
+  background: transparent;
+  color: var(--orca-muted-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ra-toc-level {
+  min-width: 24px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.ra-toc-icon-button {
+  width: 24px;
+  padding: 0;
+}
+
+.ra-toc-level:hover,
+.ra-toc-icon-button:hover {
+  background: var(--orca-accent);
+  color: var(--orca-foreground);
+}
+
+.ra-toc-list {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+}
+
+.ra-toc-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding-top: 4px;
+  padding-right: 4px;
+  padding-bottom: 4px;
+  border-radius: 6px;
+  color: var(--orca-foreground);
+  font-size: 12px;
+  line-height: 1.25;
+  transition:
+    opacity 160ms ease-out,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@starting-style {
+  .ra-toc-row {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.ra-toc-row:hover {
+  background: var(--orca-accent);
+}
+
+/* The active entry: a bar at the left edge that grows in, and the theme's primary color. */
+.ra-toc-row::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 2px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--orca-primary);
+  opacity: 0;
+  transform: scaleY(0.4);
+  transition:
+    opacity 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.ra-toc-active::before {
+  opacity: 1;
+  transform: none;
+}
+
+.ra-toc-active {
+  color: var(--orca-primary);
+}
+
+.ra-toc-disclosure {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--orca-muted-foreground);
+  cursor: pointer;
+}
+
+span.ra-toc-disclosure {
+  cursor: default;
+}
+
+.ra-toc-disclosure:hover {
+  background: color-mix(in srgb, var(--orca-accent) 72%, transparent);
+}
+
+.ra-toc-disclosure svg {
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.ra-toc-disclosure[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.ra-toc-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ra-toc-title > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The gutter's play button, at the right of the row while the pointer is on it. */
+.ra-toc-play {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--orca-muted-foreground);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateX(4px) scale(0.9);
+  transition:
+    opacity 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    color 100ms ease-out,
+    background-color 100ms ease-out;
+}
+
+.ra-toc-row:hover .ra-toc-play,
+.ra-toc-play:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+
+.ra-toc-play:hover,
+.ra-toc-play:focus-visible {
+  background: var(--orca-primary);
+  color: var(--orca-primary-foreground);
+}
+
+.ra-toc-empty {
+  padding: 8px 6px;
+  color: var(--orca-muted-foreground);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ra-toc,
+  .ra-toc[data-state='closed'],
+  .ra-toc-row,
+  .ra-toc-row::before,
+  .ra-toc-play {
+    transform: none;
+    transition: opacity 100ms linear;
+  }
+
+  .ra-toc-disclosure svg {
+    transition: none;
+  }
+
+  @starting-style {
+    .ra-toc[data-state='open'],
+    .ra-toc-row {
+      transform: none;
+    }
+  }
+}
