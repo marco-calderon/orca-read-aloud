@@ -5,7 +5,7 @@
   "license": "MIT",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test --experimental-strip-types 'src/**/*.test.ts' 'worker/**/*.test.ts'",
+    "test": "node --test --experimental-strip-types 'src/**/*.test.ts' 'worker/**/*.test.ts' && python3 -m unittest worker/test_kokoro_server.py",
     "typecheck": "tsc -p ."
   },
   "devDependencies": {

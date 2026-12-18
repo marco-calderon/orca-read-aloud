@@ -21,6 +21,12 @@ import wave
 
 STRESS = re.compile(r"[\sˈˌːˑ]")
 
+# kokoro_onnx 0.3.9 cuts phonemes into batches of up to 510, then reads voice[len(tokens)] from a
+# table of 510 rows: a batch of exactly 510 fails with "index 510 is out of bounds". It also
+# does not cut a long run with no punctuation. Long text (a whole rewritten block) goes through
+# split_phonemes instead, with room to spare.
+MAX_BATCH = 400
+
 _backends = {}
 
 
@@ -54,6 +60,52 @@ def cached_phonemizer(original):
         return out[0] if isinstance(text, str) else out
 
     return phonemize
+
+
+def split_phonemes(phonemes, limit=MAX_BATCH):
+    """Batches of at most `limit` characters. A cut goes after a sentence stop when one is in the
+    last two thirds of the batch, else after a comma or semicolon, else at a space."""
+    batches = []
+    rest = phonemes.strip()
+    while len(rest) > limit:
+        window = rest[:limit]
+        cut = -1
+        for marks in (".!?", ",;", " "):
+            cut = max(window.rfind(mark) for mark in marks)
+            if cut >= limit // 3:
+                break
+        if cut <= 0:
+            cut = limit - 1
+        batches.append(rest[: cut + 1].strip())
+        rest = rest[cut + 1 :].strip()
+    if rest:
+        batches.append(rest)
+    return batches
+
+
+def batch_pause(batch, speed):
+    """Seconds of silence after a batch: Kokoro trims each one, so the join needs its pause."""
+    seconds = 0.3 if batch.rstrip()[-1:] in ".!?" else 0.12
+    return round(seconds / max(0.5, speed), 3)
+
+
+def synthesize(kokoro, text, voice, speed, lang):
+    """Kokoro audio for text of any length."""
+    import numpy as np
+
+    phonemes = kokoro.tokenizer.phonemize(text, lang)
+    batches = split_phonemes(phonemes)
+    if len(batches) <= 1:
+        return kokoro.create(text, voice=voice, speed=speed, lang=lang, phonemes=phonemes or None)
+    parts = []
+    sample_rate = 24000
+    for i, batch in enumerate(batches):
+        samples, sample_rate = kokoro.create("", voice=voice, speed=speed, lang=lang, phonemes=batch)
+        parts.append(samples)
+        if i < len(batches) - 1:
+            gap = int(sample_rate * batch_pause(batch, speed))
+            parts.append(np.zeros(gap, dtype=samples.dtype))
+    return np.concatenate(parts), sample_rate
 
 
 def reply(message):
@@ -95,11 +147,12 @@ def handle(kokoro, request):
     if op == "synth":
         text = request["text"]
         lang = request.get("lang") or "en-us"
-        samples, sample_rate = kokoro.create(
+        samples, sample_rate = synthesize(
+            kokoro,
             text,
-            voice=request.get("voice") or "af_heart",
-            speed=float(request.get("speed") or 1.0),
-            lang=lang,
+            request.get("voice") or "af_heart",
+            float(request.get("speed") or 1.0),
+            lang,
         )
         write_wav(request["out"], samples, sample_rate)
         return {
