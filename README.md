@@ -3,8 +3,10 @@
 An [Orca](https://github.com/stablyai/orca) plugin that reads a markdown file aloud and
 highlights each word as it is spoken.
 
-- A **Read Aloud** view for `.md` files, beside Source. It renders the file like Orca's
-  preview: GitHub tables and task lists, math, Mermaid diagrams and colored code.
+- A **Read Aloud** view for `.md` files, beside Source. It renders the file with the same
+  parser, plugins and styles as Orca's preview: GitHub tables, task lists, footnotes and
+  alerts, front matter, math, Mermaid diagrams, colored code, document links (`[[Doc]]`) and
+  sanitized HTML.
 - A play button at the left of each block. The voice reads from there to the end.
 - A reading mode menu in the toolbar: Normal, Spoken (a language model rewrites each block)
   or Summary.
@@ -120,6 +122,10 @@ the one in Orca's markdown preview:
 - Code and diagram blocks say "Code block, N lines" and are skipped. The **Read code blocks**
   setting reads them line by line.
 - Tables are read row by row. Images read their alt text. Links read their text only.
+- An alert (`> [!NOTE]`) reads its label first, then its text. Front matter, footnote
+  numbers and HTML blocks outside markdown paragraphs are shown but not read.
+- Relative images and document links (`[[Doc]]`) do not open in the view: a plugin view does
+  not get the path of its file.
 - Clips are cached in `~/Library/Caches/orca-read-aloud` (macOS) or
   `~/.cache/orca-read-aloud`, up to 500 MB. **Read Aloud: Clear Audio Cache** in the command
   palette, or the **Clear the audio cache** setting, empties it.
@@ -141,8 +147,12 @@ orca plugin dev load . --json   # then --approve <fingerprint> as above
 
 `node scripts/build.mjs --shot-wait` makes a bundle that waits for code colors before its
 first paint, for `orca plugin shot`. `--autoplay-check[=<backend>]` plays the first sentence on
-load and logs the player states to `orca plugin logs`. Never commit a bundle built with these.
+load and logs find matches, the table of contents and the player states to `orca plugin logs`.
+Never commit a bundle built with these.
 
 ## License
 
-MIT
+MIT. Parts of the markdown pipeline and its styles are adapted from
+[Orca](https://github.com/stablyai/orca) (MIT, Copyright (c) 2026 Lovecast Inc.). The view
+bundles [Geist](https://github.com/vercel/geist-font) (SIL Open Font License 1.1, see
+`src/editor/fonts/Geist-OFL.txt`) and icons from [Lucide](https://lucide.dev) (ISC).
