@@ -1,6 +1,7 @@
 import type { Element, ElementContent, Root, RootContent, Text } from 'hast'
 import type { Nodes as MdastNodes, Root as MdastRoot } from 'mdast'
 import rehypeKatex from 'rehype-katex'
+import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import remarkParse from 'remark-parse'
@@ -23,7 +24,7 @@ const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/
 
 export function buildDocument(markdown: string, options: DocOptions = {}): SpeechDoc {
   const source = markdown.replace(FRONT_MATTER, '')
-  const parser = unified().use(remarkParse).use(remarkGfm).use(remarkMath)
+  const parser = unified().use(remarkParse).use(remarkGfm).use(remarkMath).use(remarkBreaks)
   const mdast = parser.runSync(parser.parse(source)) as MdastRoot
   markBlocks(mdast, false)
   const tree = unified().use(remarkRehype).runSync(mdast) as Root

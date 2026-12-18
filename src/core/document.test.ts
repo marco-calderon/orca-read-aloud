@@ -150,3 +150,12 @@ test('a word split by inline marks is one spoken word that lights all its parts'
   const parts = collect(doc.tree, 'dataE').filter((e) => e === String(words[0].el))
   assert.equal(parts.length, 3)
 })
+
+test('a single newline is a line break, as in Orca preview', () => {
+  const doc = buildDocument('one\ntwo\n')
+  assert.ok(JSON.stringify(doc.tree).includes('"tagName":"br"'))
+  assert.deepEqual(
+    doc.blocks[0].words.map((w) => w.speak),
+    ['one', 'two']
+  )
+})
