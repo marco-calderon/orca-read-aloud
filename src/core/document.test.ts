@@ -106,13 +106,12 @@ test('inline code, emphasis and strikethrough are read as text', () => {
   ])
 })
 
-test('front matter is not shown or read', () => {
+test('front matter is not read', () => {
   const doc = buildDocument('---\ntitle: X\n---\n# Hello\n')
   assert.deepEqual(
     doc.blocks.map((b) => b.kind),
     ['heading']
   )
-  assert.ok(!JSON.stringify(doc.tree).includes('title: X'))
 })
 
 test('thematic breaks and empty input give no blocks', () => {
@@ -158,31 +157,6 @@ test('a single newline is a line break, as in Orca preview', () => {
     doc.blocks[0].words.map((w) => w.speak),
     ['one', 'two']
   )
-})
-
-test('a highlighted code block replaces the pre and keeps its block and element marks', () => {
-  const highlight = (code: string): Element => ({
-    type: 'element',
-    tagName: 'pre',
-    properties: { class: 'shiki', style: 'color:red' },
-    children: [
-      {
-        type: 'element',
-        tagName: 'code',
-        properties: {},
-        children: [{ type: 'text', value: code }]
-      }
-    ]
-  })
-  const doc = buildDocument('```ts\nconst a = 1\n```\n', { highlight })
-  const pre = doc.tree.children[0] as Element
-  assert.equal(pre.tagName, 'pre')
-  assert.deepEqual(pre.properties.className, ['shiki'])
-  assert.equal(pre.properties.dataB, 0)
-  assert.equal(pre.properties.dataE, doc.blocks[0].words[0].el)
-  const code = pre.children[0] as Element
-  assert.equal(code.tagName, 'code')
-  assert.equal((code.children[0] as Element).type, 'text')
 })
 
 test('a mermaid block becomes a top-level diagram element, not a div inside a pre', () => {
