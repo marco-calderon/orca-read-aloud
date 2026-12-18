@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildDocument } from '../core/document.ts'
-import { playItems } from './items.ts'
+import { playItems, resumeAfterSwitch } from './items.ts'
 
 const MD = [
   '# Setup',
@@ -64,4 +64,50 @@ test('summary mode summarizes only paragraphs at or over the word limit', () => 
   ])
   // Under the limit, the paragraph is read as written, sentence by sentence.
   assert.equal(view('summary', 7).filter((it) => it.rewrite).length, 0)
+})
+
+test('a mode switch while the voice plays starts the new mode at the start of the same block', () => {
+  const doc = buildDocument(MD)
+  const normal = playItems(doc, 'normal', 40)
+  const spoken = playItems(doc, 'spoken', 40)
+  // Item 2 is the second sentence of block 1; spoken mode reads block 1 as one item.
+  assert.deepEqual(resumeAfterSwitch({ status: 'playing', item: 2, word: 3 }, normal, spoken), {
+    index: 1,
+    play: true
+  })
+  assert.deepEqual(resumeAfterSwitch({ status: 'loading', item: 1, word: -1 }, spoken, normal), {
+    index: 1,
+    play: true
+  })
+})
+
+test('a mode switch while paused or stopped keeps the place but does not play', () => {
+  const doc = buildDocument(MD)
+  const normal = playItems(doc, 'normal', 40)
+  const spoken = playItems(doc, 'spoken', 40)
+  assert.deepEqual(resumeAfterSwitch({ status: 'paused', item: 3, word: 0 }, normal, spoken), {
+    index: 2,
+    play: false
+  })
+  assert.deepEqual(resumeAfterSwitch({ status: 'idle', item: 2, word: -1 }, normal, spoken), {
+    index: 1,
+    play: false
+  })
+})
+
+test('a mode switch with no place, or a place the new items do not have, starts nowhere', () => {
+  const doc = buildDocument(MD)
+  const normal = playItems(doc, 'normal', 40)
+  assert.deepEqual(resumeAfterSwitch({ status: 'idle', item: -1, word: -1 }, normal, normal), {
+    index: -1,
+    play: false
+  })
+  assert.deepEqual(resumeAfterSwitch({ status: 'playing', item: 9, word: -1 }, normal, normal), {
+    index: -1,
+    play: false
+  })
+  assert.deepEqual(resumeAfterSwitch({ status: 'playing', item: 4, word: -1 }, normal, []), {
+    index: -1,
+    play: false
+  })
 })

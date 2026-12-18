@@ -1,7 +1,7 @@
 import type { SpeechDoc } from '../core/document.ts'
 import { sentenceText } from '../core/sentences.ts'
 import type { Block, BlockKind } from '../core/types.ts'
-import type { PlayItem, RewriteMode } from './player.ts'
+import type { PlayItem, PlayerState, RewriteMode } from './player.ts'
 
 export type ReadingMode = 'normal' | RewriteMode
 
@@ -48,4 +48,20 @@ export function playItems(doc: SpeechDoc, mode: ReadingMode, summaryWordLimit: n
       words: block.words.slice(s.start, s.end)
     }))
   })
+}
+
+/**
+ * Where the player goes when the reading mode changes `before` into `after`: the first item of the
+ * block it was on (or of the next block the new mode reads). It plays again only when it was
+ * playing. A paused clip belongs to the old mode, so a pause becomes a stop at that place.
+ */
+export function resumeAfterSwitch(
+  state: PlayerState,
+  before: PlayItem[],
+  after: PlayItem[]
+): { index: number; play: boolean } {
+  const block = state.item >= 0 ? before[state.item]?.block : undefined
+  const index = block === undefined ? -1 : after.findIndex((it) => it.block >= block)
+  const running = state.status === 'playing' || state.status === 'loading'
+  return { index, play: running && index >= 0 }
 }
