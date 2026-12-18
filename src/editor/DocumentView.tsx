@@ -1,7 +1,8 @@
 import type { Root } from 'hast'
 import { toJsxRuntime } from 'hast-util-to-jsx-runtime'
-import { memo, useLayoutEffect, useState, type RefObject } from 'react'
+import { memo, useEffect, useLayoutEffect, useState, type RefObject } from 'react'
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
+import { blockAt, type Marker } from './gutter.ts'
 import { MermaidDiagram } from './mermaid.tsx'
 
 type DivProps = { className?: string; 'data-source'?: string; [key: string]: unknown }
@@ -24,18 +25,19 @@ export const DocumentView = memo(function DocumentView(props: { tree: Root; dark
   })
 })
 
-type Marker = { block: number; top: number }
-
-/** Play buttons at the left of each block that has something to read. */
+/** Play buttons at the left of each block that has something to read. A button shows while the
+ *  pointer is on its block's row, the gutter included; for nested blocks the innermost wins. */
 export function Gutter(props: {
   body: RefObject<HTMLElement | null>
+  hoverArea: RefObject<HTMLElement | null>
   playable: Set<number>
   activeBlock: number
   revision: unknown
   onPlay: (block: number) => void
 }) {
-  const { body, playable, activeBlock, revision, onPlay } = props
+  const { body, hoverArea, playable, activeBlock, revision, onPlay } = props
   const [markers, setMarkers] = useState<Marker[]>([])
+  const [hovered, setHovered] = useState(-1)
   useLayoutEffect(() => {
     const root = body.current
     if (!root) return
@@ -47,7 +49,12 @@ export function Gutter(props: {
         if (!playable.has(block)) continue
         const rect = el.getBoundingClientRect()
         const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 24
-        next.push({ block, top: rect.top - origin + Math.max(0, (lineHeight - 20) / 2) })
+        next.push({
+          block,
+          top: rect.top - origin + Math.max(0, (lineHeight - 20) / 2),
+          start: rect.top - origin,
+          end: rect.bottom - origin
+        })
       }
       setMarkers(next)
     }
@@ -56,13 +63,30 @@ export function Gutter(props: {
     observer.observe(root)
     return () => observer.disconnect()
   }, [body, playable, revision])
+
+  useEffect(() => {
+    const area = hoverArea.current
+    const root = body.current
+    if (!area || !root) return
+    const onMove = (e: PointerEvent) => {
+      setHovered(blockAt(markers, e.clientY - root.getBoundingClientRect().top))
+    }
+    const onLeave = () => setHovered(-1)
+    area.addEventListener('pointermove', onMove)
+    area.addEventListener('pointerleave', onLeave)
+    return () => {
+      area.removeEventListener('pointermove', onMove)
+      area.removeEventListener('pointerleave', onLeave)
+    }
+  }, [hoverArea, body, markers])
+
   return (
     <div className="ra-gutter" aria-label="Play from block">
       {markers.map((m) => (
         <button
           key={m.block}
           type="button"
-          className={`ra-play${m.block === activeBlock ? ' ra-play-active' : ''}`}
+          className={`ra-play${m.block === hovered ? ' ra-play-shown' : ''}${m.block === activeBlock ? ' ra-play-active' : ''}`}
           style={{ top: m.top }}
           title="Read from here"
           aria-label="Read from here"

@@ -114,21 +114,37 @@ body {
   border-radius: 50%;
   color: var(--orca-muted-foreground);
   background: transparent;
-  opacity: 0.6;
   cursor: pointer;
-  transition: opacity 120ms ease-out;
+  opacity: 0;
+  transform: translateX(-4px) scale(0.9);
+  transition:
+    opacity 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    color 100ms ease-out,
+    background-color 100ms ease-out;
+}
+
+.ra-play-shown,
+.ra-play:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+
+.ra-play-active {
+  color: var(--orca-primary);
 }
 
 .ra-play:hover,
 .ra-play:focus-visible {
-  opacity: 1;
   color: var(--orca-primary-foreground);
   background: var(--orca-primary);
 }
 
-.ra-play-active {
-  opacity: 1;
-  color: var(--orca-primary);
+@media (prefers-reduced-motion: reduce) {
+  .ra-play {
+    transform: none;
+    transition: opacity 100ms linear;
+  }
 }
 
 .ra-mermaid-svg {

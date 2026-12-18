@@ -273,6 +273,7 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
           <DocumentView tree={doc.tree} dark={dark} />
           <Gutter
             body={body}
+            hoverArea={scroller}
             playable={playable}
             activeBlock={activeBlock}
             revision={doc}
