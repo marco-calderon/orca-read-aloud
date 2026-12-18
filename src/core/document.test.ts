@@ -192,3 +192,16 @@ test('a mermaid block becomes a top-level diagram element, not a div inside a pr
   assert.deepEqual(node.properties.className, ['ra-mermaid'])
   assert.equal(node.properties.dataSource, 'graph TD')
 })
+
+test('a heading block has the level of its h1 to h6 element; other blocks have none', () => {
+  const doc = buildDocument('# One\n\n### Three\n\ntext\n\n###### Six\n')
+  assert.deepEqual(
+    doc.blocks.map((b) => [b.kind, b.level]),
+    [
+      ['heading', 1],
+      ['heading', 3],
+      ['paragraph', undefined],
+      ['heading', 6]
+    ]
+  )
+})

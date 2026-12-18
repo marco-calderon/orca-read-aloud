@@ -17,6 +17,8 @@ export type Block = {
   /** Block index in document order; the view marks the element with `data-b`. */
   id: number
   kind: BlockKind
+  /** 1 to 6 for a heading (its h1 to h6 element); absent for other blocks. */
+  level?: number
   words: Word[]
   sentences: Sentence[]
 }

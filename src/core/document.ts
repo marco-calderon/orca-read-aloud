@@ -107,6 +107,7 @@ class SpeechWalker {
     if (kind) {
       delete props.dataBlockKind
       const block: Block = { id: this.blocks.length, kind, words: [], sentences: [] }
+      if (kind === 'heading') block.level = Number(node.tagName.slice(1))
       this.blocks.push(block)
       builder = { block, inCode: false, attached: false, pendingPause: false }
       const lines = Number(props.dataLines)
