@@ -1,19 +1,108 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { isFindShortcut, keepMatch, matchStatus, stepMatch } from './find.ts'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import {
+  cueBox,
+  isFindShortcut,
+  keepMatch,
+  matchStatus,
+  nextPhase,
+  stepMatch,
+  type BarPhase
+} from './find.ts'
 import { FindMarks } from './findMarks.ts'
 
 export const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
-/** Puts `range` in the middle of `scroller`, as Orca's preview does for the current match. */
-function centerRange(scroller: HTMLElement, range: Range): void {
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/**
+ * Puts `range` in the middle of `scroller`, as Orca's preview does for the current match. True when
+ * the view glides there (a smooth scroll that ends with `scrollend`).
+ */
+function centerRange(scroller: HTMLElement, range: Range, smooth: boolean): boolean {
   const view = scroller.getBoundingClientRect()
   const rect = range.getBoundingClientRect()
-  if (rect.height === 0 && rect.width === 0) return
+  if (rect.height === 0 && rect.width === 0) return false
   const middle = rect.top + rect.height / 2 - view.top
-  scroller.scrollTo({ top: scroller.scrollTop + middle - view.height / 2, behavior: 'instant' })
+  const max = scroller.scrollHeight - scroller.clientHeight
+  const top = Math.min(max, Math.max(0, scroller.scrollTop + middle - view.height / 2))
+  const distance = Math.abs(top - scroller.scrollTop)
+  if (distance < 1) return false
+  // A far jump would glide for a second: it jumps, and the ring shows where it lands.
+  const glide = smooth && distance <= scroller.clientHeight * 1.5
+  scroller.scrollTo({ top, behavior: glide ? 'smooth' : 'instant' })
+  return glide
+}
+
+/** Runs `run` when the smooth scroll of `scroller` ends, or now when it does not move. */
+function afterScroll(scroller: HTMLElement, moving: boolean, run: () => void): () => void {
+  if (!moving) {
+    run()
+    return () => undefined
+  }
+  const stop = () => {
+    scroller.removeEventListener('scrollend', go)
+    clearTimeout(timer)
+  }
+  const go = () => {
+    stop()
+    run()
+  }
+  scroller.addEventListener('scrollend', go)
+  const timer = setTimeout(go, 1000)
+  return stop
+}
+
+/** Steps closer than this (a held Enter) jump with no glide and no ring. */
+const RAPID_STEP_MS = 250
+
+/**
+ * Flashes a ring on the match, so the eye finds it after a step. `::highlight()` cannot
+ * animate, so the ring is a short-lived element in the scroller, outside the document body:
+ * the search does not see it. It scrolls with the content, so a smooth scroll carries it.
+ */
+function flashMatch(
+  scroller: HTMLElement,
+  range: Range,
+  previous: Animation | null
+): Animation | null {
+  previous?.cancel()
+  const rect = range.getClientRects()[0] ?? range.getBoundingClientRect()
+  if (rect.width === 0 && rect.height === 0) return null
+  const view = scroller.getBoundingClientRect()
+  const box = cueBox(rect, view, { top: scroller.scrollTop, left: scroller.scrollLeft })
+  const ring = document.createElement('div')
+  ring.className = 'ra-find-cue'
+  ring.setAttribute('aria-hidden', 'true')
+  Object.assign(ring.style, {
+    top: `${box.top}px`,
+    left: `${box.left}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`
+  })
+  scroller.append(ring)
+  // Reduced motion: the same fade, without the ring closing in on the match.
+  const from = reducedMotion() ? 'none' : 'scale(1.35)'
+  const animation = ring.animate(
+    [
+      { opacity: 0, transform: from },
+      { opacity: 1, transform: 'none', offset: 0.4 },
+      { opacity: 0, transform: 'none' }
+    ],
+    {
+      duration: 400,
+      // The --ra-ease-out curve of styles.css, the one of the gutter play button.
+      easing: getComputedStyle(scroller).getPropertyValue('--ra-ease-out').trim() || 'ease-out'
+    }
+  )
+  const remove = () => ring.remove()
+  animation.addEventListener('finish', remove)
+  animation.addEventListener('cancel', remove)
+  return animation
 }
 
 export type Find = {
+  /** Shown: open, or closing until the exit animation ends. */
+  phase: BarPhase
   open: boolean
   query: string
   count: number
@@ -23,6 +112,8 @@ export type Find = {
   /** Opens the bar and focuses the input; when it is open, selects the input text. */
   show(): void
   close(): void
+  /** The exit animation ended: the bar leaves the page. */
+  exited(): void
   move(delta: 1 | -1): void
   currentRange(): Range | null
 }
@@ -38,14 +129,18 @@ export function useFind(props: {
   onNavigate(): void
 }): Find {
   const { body, scroller, revision } = props
-  const [open, setOpen] = useState(false)
+  const [phase, setPhase] = useState<BarPhase>('hidden')
+  const open = phase === 'open'
   const [query, setQueryState] = useState('')
   const [count, setCount] = useState(0)
   const [active, setActive] = useState(-1)
   const [domTick, setDomTick] = useState(0)
   // A new query or a step asks for a scroll to the current match; the count makes a render.
   const [scrollAsk, setScrollAsk] = useState(0)
-  const scrollPending = useRef(false)
+  const scrollPending = useRef<'instant' | 'step' | 'rapid' | null>(null)
+  const lastStep = useRef(0)
+  const cue = useRef<Animation | null>(null)
+  const waitScroll = useRef<() => void>(() => undefined)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const ranges = useRef<Range[]>([])
   const marks = useRef<FindMarks | null>(null)
@@ -96,8 +191,21 @@ export function useFind(props: {
     // Only a new query or a step scrolls; a search again keeps the view where the person put it.
     const range = ranges.current[active]
     if (scrollPending.current && range && scroller.current) {
-      scrollPending.current = false
-      centerRange(scroller.current, range)
+      // A step glides to the match and flashes it; typing a query jumps, as each key moves it.
+      const rapid = scrollPending.current === 'rapid'
+      const step = scrollPending.current === 'step'
+      scrollPending.current = null
+      const el = scroller.current
+      const smooth = step && !reducedMotion()
+      const moving = centerRange(el, range, smooth)
+      // The ring shows where the scroll stops, so the eye sees it close in on the match.
+      waitScroll.current()
+      if (rapid) cue.current?.cancel()
+      if (step) {
+        waitScroll.current = afterScroll(el, moving, () => {
+          cue.current = flashMatch(el, range, cue.current)
+        })
+      }
     }
   }, [scroller, open, query, active, count, domTick, revision, scrollAsk])
 
@@ -107,7 +215,25 @@ export function useFind(props: {
     inputRef.current?.select()
   }, [open])
 
+  useEffect(
+    () => () => {
+      waitScroll.current()
+      cue.current?.cancel()
+    },
+    []
+  )
+
+  // Stable, for the exit timer of the bar.
+  const exited = useCallback(() => setPhase((p) => nextPhase(p, 'exited')), [])
+  // The bar left the page: the next open starts empty, as in Orca.
+  useEffect(() => {
+    if (phase !== 'hidden') return
+    setQueryState('')
+    setActive(-1)
+  }, [phase])
+
   return {
+    phase,
     open,
     query,
     count,
@@ -115,31 +241,38 @@ export function useFind(props: {
     inputRef,
     setQuery: (next) => {
       setQueryState(next)
-      scrollPending.current = true
+      scrollPending.current = 'instant'
       setScrollAsk((n) => n + 1)
       if (next) onNavigate.current()
     },
     show: () => {
-      if (!open) return setOpen(true)
+      if (!open) return setPhase((p) => nextPhase(p, 'show'))
       inputRef.current?.focus()
       inputRef.current?.select()
     },
     close: () => {
-      setOpen(false)
-      setQueryState('')
-      setActive(-1)
-      scrollPending.current = false
+      // The highlights go now; the query stays in the input while the bar fades out.
+      setPhase((p) => nextPhase(p, 'close'))
+      scrollPending.current = null
+      waitScroll.current()
+      cue.current?.cancel()
     },
+    exited,
     move: (delta) => {
       if (ranges.current.length === 0) return
       setActive((a) => stepMatch(a, ranges.current.length, delta))
-      scrollPending.current = true
+      const now = performance.now()
+      scrollPending.current = now - lastStep.current < RAPID_STEP_MS ? 'rapid' : 'step'
+      lastStep.current = now
       setScrollAsk((n) => n + 1)
       onNavigate.current()
     },
     currentRange: () => ranges.current[active] ?? null
   }
 }
+
+/** The exit transition of the bar, in styles.css (.ra-find[data-state='closing']). */
+const EXIT_MS = 120
 
 const ICONS = {
   up: 'm18 15-6-6-6 6',
@@ -181,7 +314,18 @@ function Button(props: { label: string; icon: string; disabled?: boolean; onClic
  */
 export function FindBar(props: { find: Find; onPlay(): void; onClosed(): void }) {
   const { find, onPlay, onClosed } = props
-  if (!find.open) return null
+  const status = matchStatus(find.query, find.count, find.active)
+  // While the bar fades out, it keeps the status it had when it closed.
+  const shown = useRef(status)
+  if (find.open) shown.current = status
+  const closing = find.phase === 'closing'
+  // The exit ends on the bar's transitionend; the timer is for a frame that never paints.
+  useEffect(() => {
+    if (!closing) return
+    const timer = setTimeout(find.exited, EXIT_MS + 100)
+    return () => clearTimeout(timer)
+  }, [closing, find.exited])
+  if (find.phase === 'hidden') return null
   const none = find.count === 0
   const close = () => {
     find.close()
@@ -190,7 +334,12 @@ export function FindBar(props: { find: Find; onPlay(): void; onClosed(): void })
   return (
     <div
       className="ra-find"
+      data-state={find.phase}
       role="search"
+      inert={closing}
+      onTransitionEnd={(e) => {
+        if (closing && e.target === e.currentTarget && e.propertyName === 'opacity') find.exited()
+      }}
       onKeyDown={(e) => {
         e.stopPropagation()
         if (isFindShortcut(e, IS_MAC)) {
@@ -220,8 +369,13 @@ export function FindBar(props: { find: Find; onPlay(): void; onClosed(): void })
           }}
         />
       </div>
-      <div className="ra-find-status" role="status">
-        {matchStatus(find.query, find.count, find.active)}
+      <div
+        className="ra-find-status"
+        role="status"
+        data-empty={shown.current === 'No results' || undefined}
+      >
+        {/* A new key on each value replays its short fade-in. */}
+        <span key={shown.current}>{shown.current}</span>
       </div>
       <Button
         label="Previous match"

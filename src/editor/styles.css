@@ -13,6 +13,8 @@ body {
 }
 
 .ra-root {
+  /* Motion: a strong ease-out, shared by the gutter play button and the find bar. */
+  --ra-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -26,6 +28,7 @@ body {
 }
 
 .ra-scroller {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -126,8 +129,8 @@ body {
   opacity: 0;
   transform: translateX(-4px) scale(0.9);
   transition:
-    opacity 140ms cubic-bezier(0.23, 1, 0.32, 1),
-    transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 140ms var(--ra-ease-out),
+    transform 140ms var(--ra-ease-out),
     color 100ms ease-out,
     background-color 100ms ease-out;
 }
@@ -247,6 +250,25 @@ body {
   border-radius: 0 0 4px 4px;
   background: var(--orca-background);
   box-shadow: 0 2px 8px #00000029;
+  /* Opens with a short fade and slide down from the top right; closes faster. Transitions, not
+     keyframes: Cmd+F during the exit turns the bar back from where it is, with no jump. */
+  transform-origin: top right;
+  transition:
+    opacity 180ms var(--ra-ease-out),
+    transform 180ms var(--ra-ease-out);
+}
+
+@starting-style {
+  .ra-find {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+
+.ra-find[data-state='closing'] {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
+  transition-duration: 120ms;
 }
 
 .ra-find-field {
@@ -278,6 +300,22 @@ body {
   color: var(--orca-muted-foreground);
 }
 
+.ra-find-status > span {
+  display: inline-block;
+  animation: ra-find-status-in 120ms var(--ra-ease-out);
+}
+
+/* A quiet tint, not a shake: nothing was found. */
+.ra-find-status[data-empty] {
+  color: color-mix(in srgb, var(--orca-destructive) 55%, var(--orca-muted-foreground));
+}
+
+@keyframes ra-find-status-in {
+  from {
+    opacity: 0.6;
+  }
+}
+
 .ra-find-status {
   flex: none;
   min-width: 0;
@@ -301,6 +339,16 @@ body {
   background: transparent;
   color: var(--orca-muted-foreground);
   cursor: pointer;
+  /* The timing of the gutter play button. */
+  transition:
+    transform 140ms var(--ra-ease-out),
+    opacity 140ms var(--ra-ease-out),
+    color 100ms ease-out,
+    background-color 100ms ease-out;
+}
+
+.ra-find-button:active:not(:disabled) {
+  transform: scale(0.95);
 }
 
 .ra-find-button:hover:not(:disabled) {
@@ -330,4 +378,35 @@ body {
 ::highlight(ra-find-current) {
   background-color: color-mix(in srgb, #fb923c 60%, transparent);
   color: inherit;
+}
+
+/* A ring that closes in on the current match after a step, then fades (FindBar.tsx). */
+.ra-find-cue {
+  position: absolute;
+  z-index: 5;
+  box-sizing: content-box;
+  margin: -3px 0 0 -3px;
+  padding: 1px;
+  border: 2px solid #fb923c;
+  border-radius: 4px;
+  pointer-events: none;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* No slide and no scale: the bar and the buttons only fade. */
+  .ra-find,
+  .ra-find[data-state='closing'] {
+    transform: none;
+  }
+
+  @starting-style {
+    .ra-find {
+      transform: none;
+    }
+  }
+
+  .ra-find-button:active:not(:disabled) {
+    transform: none;
+  }
 }
