@@ -7,6 +7,7 @@ import { FindBar, IS_MAC, useFind } from './FindBar.tsx'
 import { loadHighlight, type Highlight } from './highlight.ts'
 import { playItems, resumeAfterSwitch, type ReadingMode } from './items.ts'
 import { Marks } from './marks.ts'
+import { FindMarks } from './findMarks.ts'
 import { BACKEND_LABELS, DEFAULTS, useSettings } from './settings.ts'
 import { Player, type PlayerState } from './player.ts'
 import { Toolbar, type ToolbarActions } from './Toolbar.tsx'
@@ -28,6 +29,26 @@ function useDark(): boolean {
     return () => sub.dispose()
   }, [])
   return dark
+}
+
+/** The document font size: Orca's preview uses 14px plus the editor zoom, which is what the
+ *  file editor's size is with Orca's default settings. */
+function useDocumentFontSize(): number {
+  const [size, setSize] = useState(14)
+  useEffect(() => {
+    if (!orca.host.has('editor.readTypography')) return
+    let live = true
+    orca.host.call('editor.readTypography').then(
+      (t) => live && setSize(t.fontSize),
+      () => undefined
+    )
+    const sub = orca.on('editor.typography.changed', (t) => setSize(t.fontSize))
+    return () => {
+      live = false
+      sub.dispose()
+    }
+  }, [])
+  return size
 }
 
 /** Scrolls `el` into the reading band of `scroller` when it has left it. */
@@ -56,6 +77,7 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
   const [following, setFollowing] = useState(true)
   const [tocOpen, setTocOpen] = useState(false)
   const dark = useDark()
+  const fontSize = useDocumentFontSize()
   const body = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const marks = useRef<Marks | null>(null)
@@ -93,17 +115,16 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
   const toc = useMemo(() => tableOfContents(doc), [doc])
 
   useEffect(() => {
-    const langs = [...text.matchAll(/^\s*(?:```|~~~)\s*([\w+#-]+)/gm)].map((m) => m[1])
-    if (langs.length === 0) return
+    if (highlight || !/^\s*(?:```|~~~)\s*[\w+#-]/m.test(text)) return
     let live = true
-    loadHighlight(langs).then(
+    loadHighlight().then(
       (h) => live && setHighlight(() => h),
       () => undefined
     )
     return () => {
       live = false
     }
-  }, [text])
+  }, [text, highlight])
 
   const player = useMemo(() => new Player(setState, setError), [])
   const rewriter = useMemo(() => new Rewriter(), [])
@@ -284,12 +305,23 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
 
   useEffect(() => {
     if (!RA_AUTOPLAY_CHECK) return
-    const timer = setTimeout(() => player.play(0), 1500)
+    const timer = setTimeout(() => {
+      // Find and the table of contents on the drawn document, then the voice.
+      const root = body.current
+      if (root) {
+        const first = doc.blocks.find((b) => b.kind === 'paragraph')?.words[0]?.text ?? ''
+        const matches = new FindMarks().search(root, first).length
+        console.error(`[ra-check] find "${first}" matches=${matches}`)
+      }
+      const titles = tocRows(toc, new Set()).map((r) => r.entry.title)
+      console.error(`[ra-check] toc ${titles.length}: ${titles.join(' | ')}`)
+      player.play(0)
+    }, 1500)
     return () => clearTimeout(timer)
   }, [player])
   const checked = useRef('')
   useEffect(() => {
-    const step = `${state.status} item=${state.item}`
+    const step = `${state.status} item=${state.item} word=${state.word >= 0}`
     if (RA_AUTOPLAY_CHECK && step !== checked.current) {
       checked.current = step
       console.error(
@@ -382,9 +414,14 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
           onClose={() => setTocOpen(false)}
         />
         <FindBar find={find} onPlay={playMatch} onClosed={() => scroller.current?.focus()} />
-        <div ref={scroller} className="markdown-preview ra-scroller" tabIndex={-1}>
+        <div
+          ref={scroller}
+          className="markdown-preview ra-scroller"
+          tabIndex={-1}
+          style={{ fontSize }}
+        >
           <div ref={body} className="markdown-body" translate="no">
-            <DocumentView tree={doc.tree} dark={dark} />
+            <DocumentView tree={doc.tree} />
             <Gutter
               body={body}
               hoverArea={scroller}

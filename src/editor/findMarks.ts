@@ -1,7 +1,7 @@
 import { findInSegments, type Segment } from './find.ts'
 
 /** Elements whose text is not part of the document: play buttons, diagram drawings, MathML. */
-const SKIP = '.ra-gutter, .ra-mermaid-svg, .katex-mathml, script, style'
+const SKIP = '.ra-gutter, .mermaid-block > svg, .code-block-copy-btn, .katex-mathml, script, style'
 /** Elements that start a new block of text. A match never crosses from one to the next. */
 const BLOCK =
   'p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, td, th, tr, table, ul, ol, dl, dt, dd, div, details, summary, figure, figcaption'
