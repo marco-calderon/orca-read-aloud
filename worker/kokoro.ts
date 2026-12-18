@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline'
 
 export type KokoroSynth = { duration: number; sampleRate: number; phonemes: (number | null)[] }
@@ -10,7 +11,13 @@ type Pending = {
   reject: (error: Error) => void
 }
 
-const SCRIPT = new URL('./kokoro_server.py', import.meta.url).pathname
+/** The helper beside this module, as a file path. `URL.pathname` would keep `%20` for spaces,
+ *  and Orca installs plugins under `~/Library/Application Support`. */
+export function helperScript(moduleUrl: string): string {
+  return fileURLToPath(new URL('./kokoro_server.py', moduleUrl))
+}
+
+const SCRIPT = helperScript(import.meta.url)
 
 /** The Python that runs kokoro-tts: the shebang of `~/.local/bin/kokoro-tts`, unless overridden. */
 export function findKokoroPython(home: string, override: string): string | null {
