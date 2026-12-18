@@ -1,12 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  cueBox,
   findInSegments,
   findInText,
   isFindShortcut,
   itemOfMatch,
   keepMatch,
   matchStatus,
+  nextPhase,
   stepMatch
 } from './find.ts'
 
@@ -134,4 +136,28 @@ test('itemOfMatch uses the first sentence of the block when the match is not in 
   assert.equal(itemOfMatch(items, 99, 2), 3)
   assert.equal(itemOfMatch(items, null, 7), -1)
   assert.equal(itemOfMatch(items, null, null), -1)
+})
+
+test('nextPhase opens the bar, and a close keeps it shown until its exit animation ends', () => {
+  assert.equal(nextPhase('hidden', 'show'), 'open')
+  assert.equal(nextPhase('open', 'close'), 'closing')
+  assert.equal(nextPhase('closing', 'exited'), 'hidden')
+})
+
+test('nextPhase reopens a closing bar, and the end of the old exit does not hide it', () => {
+  assert.equal(nextPhase('closing', 'show'), 'open')
+  assert.equal(nextPhase('open', 'exited'), 'open')
+  assert.equal(nextPhase('hidden', 'close'), 'hidden')
+  assert.equal(nextPhase('hidden', 'exited'), 'hidden')
+  assert.equal(nextPhase('open', 'show'), 'open')
+})
+
+test('cueBox puts the match box in the coordinates of the scrolled content', () => {
+  const rect = { top: 150, left: 90, width: 40, height: 18 }
+  assert.deepEqual(cueBox(rect, { top: 100, left: 50 }, { top: 300, left: 0 }), {
+    top: 350,
+    left: 40,
+    width: 40,
+    height: 18
+  })
 })

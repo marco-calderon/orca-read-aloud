@@ -128,3 +128,29 @@ export function itemOfMatch(items: ItemLike[], el: number | null, block: number 
   if (block === null) return -1
   return items.findIndex((it) => it.block === block)
 }
+
+/** The find bar is shown while open, and while closing until its exit animation ends. */
+export type BarPhase = 'hidden' | 'open' | 'closing'
+
+/** The bar phase after `event`. A show during the exit reopens the bar from where it is. */
+export function nextPhase(phase: BarPhase, event: 'show' | 'close' | 'exited'): BarPhase {
+  if (event === 'show') return 'open'
+  if (event === 'close') return phase === 'open' ? 'closing' : phase
+  return phase === 'closing' ? 'hidden' : phase
+}
+
+type Box = { top: number; left: number; width: number; height: number }
+
+/** The box of a match (`rect`, in the window) in the content of a scroller at `view`. */
+export function cueBox(
+  rect: Box,
+  view: { top: number; left: number },
+  scroll: { top: number; left: number }
+): Box {
+  return {
+    top: rect.top - view.top + scroll.top,
+    left: rect.left - view.left + scroll.left,
+    width: rect.width,
+    height: rect.height
+  }
+}
