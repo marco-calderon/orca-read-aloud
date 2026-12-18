@@ -4,13 +4,18 @@ import type { BlockKind, Word } from '../core/types.ts'
 import { pauseBetween } from './pauses.ts'
 import { PREFETCH, prefetchWindow, staleClips } from './prefetch.ts'
 
-/** One sentence in reading order. */
+/** `spoken` rewrites a block for listening; `summary` reads a summary of a long paragraph. */
+export type RewriteMode = 'spoken' | 'summary'
+
+/** One sentence in reading order, or a whole block that a language model rewrites first. */
 export type PlayItem = {
   block: number
   kind: BlockKind
   sentence: number
   text: string
   words: Word[]
+  /** Set when the voice reads the model's text for this block, not `text`. */
+  rewrite?: RewriteMode
 }
 
 export type Clip = { buffer: AudioBuffer; timings: Span[] }
@@ -27,6 +32,8 @@ export type LiveVoice = {
   speak(item: PlayItem, onWord: (word: number) => void, signal: AbortSignal): Promise<void>
   pause(): void
   resume(): void
+  /** Starts work for a coming item early (a block rewrite), so it is ready on its turn. */
+  warm?(item: PlayItem): void
 }
 
 export type Voice = ClipVoice | LiveVoice
@@ -156,6 +163,7 @@ export class Player {
       })
       try {
         if (this.voice?.kind === 'live') {
+          this.prefetch(index)
           await this.speakLive(this.voice, index)
         } else if (this.voice) {
           this.prefetch(index)
@@ -180,6 +188,11 @@ export class Player {
 
   private prefetch(index: number): void {
     const voice = this.voice
+    if (voice?.kind === 'live') {
+      for (const i of prefetchWindow(index, PREFETCH, this.items.length))
+        voice.warm?.(this.items[i])
+      return
+    }
     if (voice?.kind !== 'clip') return
     const ctx = this.audio()
     for (const i of prefetchWindow(index, PREFETCH, this.items.length)) {

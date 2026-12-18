@@ -12,6 +12,8 @@ const shotWait = process.argv.includes('--shot-wait')
 const checkArg = process.argv.find((a) => a.startsWith('--autoplay-check'))
 const autoplayCheck = Boolean(checkArg)
 const checkBackend = checkArg?.split('=')[1] ?? ''
+// --check-mode=<spoken|summary> forces that reading mode, whatever the settings say.
+const checkMode = process.argv.find((a) => a.startsWith('--check-mode='))?.split('=')[1] ?? ''
 rmSync('editor/dist', { recursive: true, force: true })
 
 const options = {
@@ -33,7 +35,8 @@ const options = {
   define: {
     RA_SHOT_WAIT: String(shotWait),
     RA_AUTOPLAY_CHECK: String(autoplayCheck),
-    RA_CHECK_BACKEND: JSON.stringify(checkBackend)
+    RA_CHECK_BACKEND: JSON.stringify(checkBackend),
+    RA_CHECK_MODE: JSON.stringify(checkMode)
   }
 }
 

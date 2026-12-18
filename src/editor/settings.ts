@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { BackendId } from '../protocol.ts'
+import type { ReadingMode } from './items.ts'
 
 export type Settings = {
   backend: BackendId
@@ -7,7 +8,8 @@ export type Settings = {
   speed: number
   volume: number
   language: string
-  mode: 'normal' | 'spoken' | 'summary'
+  mode: ReadingMode
+  summaryWordLimit: number
   wordColor: string
   sentenceColor: string
   autoScroll: boolean
@@ -22,6 +24,7 @@ export const DEFAULTS: Settings = {
   volume: 1,
   language: 'en-us',
   mode: 'normal',
+  summaryWordLimit: 40,
   wordColor: '',
   sentenceColor: '',
   autoScroll: true,

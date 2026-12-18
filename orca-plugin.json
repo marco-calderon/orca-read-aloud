@@ -96,20 +96,74 @@
       {
         "key": "mode",
         "title": "Reading mode",
-        "description": "Normal reads the text as written. Spoken and summary modes come in v1.1; until then they read in normal mode.",
+        "description": "Normal reads the text as written. Spoken has a language model rewrite each block so it sounds natural, then highlights the block. Summary reads a summary of each long paragraph and highlights the paragraph.",
         "type": "string",
         "default": "normal",
         "enum": ["normal", "spoken", "summary"],
-        "enumLabels": ["Normal", "Spoken (v1.1)", "Summary (v1.1)"]
+        "enumLabels": ["Normal", "Spoken", "Summary"]
       },
       {
         "key": "summaryWordLimit",
         "title": "Summary: short paragraph limit",
-        "description": "For the v1.1 summary mode: paragraphs with fewer words than this are read as they are.",
+        "description": "Summary mode reads paragraphs with fewer words than this as they are.",
         "type": "integer",
         "default": 40,
         "minimum": 5,
         "maximum": 500
+      },
+      {
+        "key": "llm",
+        "title": "Language model",
+        "description": "Rewrites blocks for the spoken and summary modes. Claude Code CLI uses your claude sign-in on this computer. Anthropic API needs a key below. Ollama runs models on this computer.",
+        "type": "string",
+        "default": "claude-cli",
+        "enum": ["claude-cli", "anthropic", "ollama"],
+        "enumLabels": ["Claude Code CLI (local claude)", "Anthropic API", "Ollama"]
+      },
+      {
+        "key": "llmModel",
+        "title": "Language model name",
+        "description": "Empty uses the default: haiku for the Claude Code CLI, claude-haiku-5-5 for the Anthropic API, llama3.2 for Ollama.",
+        "type": "string",
+        "default": "",
+        "placeholder": "Default model",
+        "maxLength": 200
+      },
+      {
+        "key": "anthropicApiKey",
+        "title": "Anthropic API key",
+        "description": "Used when the language model is Anthropic API. Stored as plain text in Orca's settings.",
+        "type": "string",
+        "default": "",
+        "placeholder": "sk-ant-...",
+        "maxLength": 300
+      },
+      {
+        "key": "claudePath",
+        "title": "Claude Code CLI path",
+        "description": "The claude program. Empty finds it in ~/.local/bin, /opt/homebrew/bin or /usr/local/bin.",
+        "type": "string",
+        "default": "",
+        "placeholder": "Found automatically",
+        "maxLength": 500
+      },
+      {
+        "key": "claudeConfigDir",
+        "title": "Claude config folder",
+        "description": "CLAUDE_CONFIG_DIR for the claude program, when your sign-in is not in ~/.claude.",
+        "type": "string",
+        "default": "",
+        "placeholder": "~/.claude",
+        "maxLength": 500
+      },
+      {
+        "key": "ollamaUrl",
+        "title": "Ollama URL",
+        "description": "Empty uses http://localhost:11434.",
+        "type": "string",
+        "default": "",
+        "placeholder": "http://localhost:11434",
+        "maxLength": 300
       },
       {
         "key": "wordColor",

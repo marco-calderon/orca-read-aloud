@@ -52,6 +52,27 @@ plain text in Orca's settings.
 | OpenAI | OpenAI API key | Estimated |
 | Google Cloud | Google Cloud API key (Text-to-Speech API on) | Exact for voices with SSML marks, else estimated |
 
+## Reading modes
+
+Set **Reading mode** in **Settings → Plugins → Read Aloud**.
+
+| Mode | What you hear | Highlight |
+|---|---|---|
+| Normal | The text as written, sentence by sentence | Word and sentence |
+| Spoken | A language model rewrites each block so it sounds natural: symbols, numbers, paths and table rows become spoken sentences. Code blocks and headings of plain words stay as written. | The block |
+| Summary | A short summary of each paragraph that has at least **Summary: short paragraph limit** words (default 40). Shorter paragraphs and other blocks are read as written. | The paragraph |
+
+The **Language model** setting selects the model:
+
+| Language model | Needs | Default model |
+|---|---|---|
+| Claude Code CLI (default) | `claude` installed and signed in. If your sign-in is not in `~/.claude`, set **Claude config folder** (the `CLAUDE_CONFIG_DIR` you use). | `haiku` |
+| Anthropic API | **Anthropic API key** (stored as plain text in Orca's settings) | `claude-haiku-5-5` |
+| Ollama | Ollama running at **Ollama URL** (default `http://localhost:11434`) with the model pulled | `llama3.2` |
+
+**Language model name** overrides the default. Each rewrite takes some seconds, so the view
+prepares the next blocks while one plays. Rewrites are cached with the audio clips.
+
 ## Use
 
 | Key (view has focus) | Action |
@@ -71,11 +92,9 @@ plain text in Orca's settings.
 
 ## Settings
 
-Backend, voice, speed, volume, language, reading mode, highlight colors, follow, read code
-blocks, keyboard shortcuts, Python for Kokoro, the cloud keys and models, and clear cache.
-
-The **Spoken** and **Summary** reading modes and the summary word limit are for v1.1. Until
-then the view says so and reads the text as written.
+Backend, voice, speed, volume, language, reading mode, summary limit, language model,
+highlight colors, follow, read code blocks, keyboard shortcuts, Python for Kokoro, the cloud
+keys and models, and clear cache.
 
 ## Develop
 

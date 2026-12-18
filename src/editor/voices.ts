@@ -2,7 +2,7 @@ import { wordAtChar } from '../core/align.ts'
 import { wordTimings } from '../core/timing.ts'
 import type { BackendId } from '../protocol.ts'
 import type { ClipInbox } from './clips.ts'
-import type { ClipVoice, LiveVoice } from './player.ts'
+import type { ClipVoice, LiveVoice, PlayItem, Voice } from './player.ts'
 
 export type VoiceSettings = { backend: BackendId; voice: string; speed: number; lang: string }
 
@@ -93,5 +93,79 @@ export function webSpeechVoice(settings: VoiceSettings, volume: () => number): L
     },
     pause: () => speechSynthesis.pause(),
     resume: () => speechSynthesis.resume()
+  }
+}
+
+const MODE_NAMES = { spoken: 'Spoken mode', summary: 'Summary mode' }
+
+/** The language model's text for rewritten blocks, asked once for each block and kept. */
+export class Rewriter {
+  private texts = new Map<string, Promise<string>>()
+
+  /** The text to speak for `item`: its own text, or the model's text when it is rewritten. */
+  text(item: PlayItem): Promise<string> {
+    const mode = item.rewrite
+    if (!mode) return Promise.resolve(item.text)
+    const key = `${mode}|${item.kind}|${item.text}`
+    let text = this.texts.get(key)
+    if (!text) {
+      text = orca.plugin
+        .request('llm.rewrite', { mode, kind: item.kind, text: item.text }, { timeoutMs: 120_000 })
+        .then(
+          (out) => out.text,
+          (error: unknown) => {
+            this.texts.delete(key)
+            const message = error instanceof Error ? error.message : String(error)
+            throw new Error(`${MODE_NAMES[mode]}: ${message}`)
+          }
+        )
+      text.catch(() => undefined)
+      this.texts.set(key, text)
+    }
+    return text
+  }
+}
+
+/** Waits for `promise`, but rejects at once when `signal` aborts. */
+function until<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted()
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+  })
+}
+
+/** The model's text as the item the voice reads. Its words do not match the page, so they
+ *  point at no element; the view highlights the whole block instead. */
+function spokenItem(item: PlayItem, text: string): PlayItem {
+  const words = text.split(/\s+/).filter(Boolean)
+  return { ...item, text, words: words.map((w) => ({ text: w, speak: w, el: -1 })) }
+}
+
+/** `voice`, but rewritten blocks speak the model's text. */
+export function withRewrites(voice: Voice, rewriter: Rewriter): Voice {
+  if (voice.kind === 'clip') {
+    return {
+      kind: 'clip',
+      async prepare(item, ctx, signal) {
+        if (!item.rewrite) return voice.prepare(item, ctx, signal)
+        const text = await until(rewriter.text(item), signal)
+        const clip = await voice.prepare(spokenItem(item, text), ctx, signal)
+        // No word times: the block is marked as a whole, so the player sends no word changes.
+        return { ...clip, timings: [] }
+      }
+    }
+  }
+  return {
+    ...voice,
+    async speak(item, onWord, signal) {
+      if (!item.rewrite) return voice.speak(item, onWord, signal)
+      const text = await until(rewriter.text(item), signal)
+      return voice.speak(spokenItem(item, text), () => undefined, signal)
+    },
+    warm(item) {
+      void rewriter.text(item).catch(() => undefined)
+    }
   }
 }

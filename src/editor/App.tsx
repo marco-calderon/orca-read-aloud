@@ -1,31 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { buildDocument, type SpeechDoc } from '../core/document.ts'
-import { sentenceText } from '../core/sentences.ts'
+import { buildDocument } from '../core/document.ts'
 import { ClipInbox } from './clips.ts'
 import { DocumentView, Gutter } from './DocumentView.tsx'
 import { loadHighlight, type Highlight } from './highlight.ts'
+import { playItems } from './items.ts'
 import { Marks } from './marks.ts'
 import { BACKEND_LABELS, DEFAULTS, useSettings } from './settings.ts'
-import { Player, type PlayItem, type PlayerState } from './player.ts'
+import { Player, type PlayerState } from './player.ts'
 import { Toolbar, type ToolbarActions } from './Toolbar.tsx'
-import { webSpeechVoice, workerVoice } from './voices.ts'
+import { Rewriter, webSpeechVoice, withRewrites, workerVoice } from './voices.ts'
 
 declare const RA_AUTOPLAY_CHECK: boolean
 declare const RA_CHECK_BACKEND: string
+declare const RA_CHECK_MODE: string
 
 export type DocSource = { value: string; onReplace(listener: (value: string) => void): unknown }
-
-function playItems(doc: SpeechDoc): PlayItem[] {
-  return doc.blocks.flatMap((block) =>
-    block.sentences.map((s, sentence) => ({
-      block: block.id,
-      kind: block.kind,
-      sentence,
-      text: sentenceText(block.words, s),
-      words: block.words.slice(s.start, s.end)
-    }))
-  )
-}
 
 function useDark(): boolean {
   const read = () => document.documentElement.classList.contains('dark')
@@ -79,7 +68,9 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
       }),
     [text, highlight, settings.readCodeBlocks]
   )
-  const items = useMemo(() => playItems(doc), [doc])
+  const { summaryWordLimit } = settings
+  const mode = (RA_CHECK_MODE || settings.mode) as typeof settings.mode
+  const items = useMemo(() => playItems(doc, mode, summaryWordLimit), [doc, mode, summaryWordLimit])
   const playable = useMemo(() => new Set(items.map((it) => it.block)), [items])
 
   useEffect(() => {
@@ -96,6 +87,7 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
   }, [text])
 
   const player = useMemo(() => new Player(setState, setError), [])
+  const rewriter = useMemo(() => new Rewriter(), [])
   useEffect(() => player.setItems(items), [player, items])
   const { voice, speed, language, volume } = settings
   const backend = (RA_CHECK_BACKEND || settings.backend) as typeof settings.backend
@@ -105,11 +97,14 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
     if (!loaded) return
     const options = { backend, voice, speed, lang: language }
     player.setVoice(
-      backend === 'webspeech'
-        ? webSpeechVoice(options, () => volumeRef.current)
-        : workerVoice(options, inbox)
+      withRewrites(
+        backend === 'webspeech'
+          ? webSpeechVoice(options, () => volumeRef.current)
+          : workerVoice(options, inbox),
+        rewriter
+      )
     )
-  }, [player, inbox, loaded, backend, voice, speed, language])
+  }, [player, rewriter, inbox, loaded, backend, voice, speed, language])
   useEffect(() => player.setVolume(volume), [player, volume])
   useEffect(() => player.setSpeed(speed), [player, speed])
   useEffect(() => () => player.stop(), [player])
@@ -131,7 +126,9 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
   // The highlight follows the player; the view follows the highlight unless the person scrolled.
   useLayoutEffect(() => {
     const item = state.item >= 0 ? (items[state.item] ?? null) : null
-    const el = marks.current?.show(item, state.status === 'idle' ? -1 : state.word) ?? null
+    // A rewritten block has no word on the page that matches the voice: the block is marked.
+    const word = state.status === 'idle' || item?.rewrite ? -1 : state.word
+    const el = marks.current?.show(item, word) ?? null
     if (el && following && settings.autoScroll && state.status !== 'idle' && scroller.current) {
       keepInView(scroller.current, el, true)
     }
@@ -222,12 +219,16 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
     const timer = setTimeout(() => player.play(0), 1500)
     return () => clearTimeout(timer)
   }, [player])
+  const checked = useRef('')
   useEffect(() => {
-    if (RA_AUTOPLAY_CHECK)
+    const step = `${state.status} item=${state.item}`
+    if (RA_AUTOPLAY_CHECK && step !== checked.current) {
+      checked.current = step
       console.error(
         `[ra-check] ${state.status} item=${state.item} word=${state.word} marks=${CSS.highlights.get('ra-word')?.size}/${CSS.highlights.get('ra-sentence')?.size} text=${String(CSS.highlights.get('ra-word')?.values().next().value ?? '')}`
       )
-    if (RA_AUTOPLAY_CHECK && state.item >= 1 && state.status !== 'idle') player.stop()
+    }
+    if (RA_AUTOPLAY_CHECK && state.item >= 2 && state.status !== 'idle') player.stop()
   }, [player, state])
   useEffect(() => {
     if (RA_AUTOPLAY_CHECK && error) console.error(`[ra-check] error ${error}`)
@@ -255,11 +256,7 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
         empty={items.length === 0}
         following={following}
         voiceLabel={`${BACKEND_LABELS[backend]}${voice ? ` · ${voice}` : ''}`}
-        notice={
-          settings.mode === 'normal'
-            ? null
-            : `${settings.mode === 'spoken' ? 'Spoken' : 'Summary'} mode comes in v1.1; reading as written.`
-        }
+        notice={mode === 'spoken' ? 'Spoken mode' : mode === 'summary' ? 'Summary mode' : null}
         actions={actions}
       />
       {error ? (
