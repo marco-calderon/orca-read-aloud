@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "read-aloud",
   "name": "Read Aloud",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Reads a markdown document aloud and highlights each spoken word. Local Kokoro voices by default; Web Speech and cloud voices too.",
   "author": {
     "name": "Marco Calderon",
