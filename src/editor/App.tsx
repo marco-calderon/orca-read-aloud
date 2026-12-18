@@ -8,9 +8,10 @@ import { Marks } from './marks.ts'
 import { BACKEND_LABELS, DEFAULTS, useSettings } from './settings.ts'
 import { Player, type PlayItem, type PlayerState } from './player.ts'
 import { Toolbar, type ToolbarActions } from './Toolbar.tsx'
-import { workerVoice } from './voices.ts'
+import { webSpeechVoice, workerVoice } from './voices.ts'
 
 declare const RA_AUTOPLAY_CHECK: boolean
+declare const RA_CHECK_BACKEND: string
 
 export type DocSource = { value: string; onReplace(listener: (value: string) => void): unknown }
 
@@ -95,10 +96,18 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
 
   const player = useMemo(() => new Player(setState, setError), [])
   useEffect(() => player.setItems(items), [player, items])
-  const { backend, voice, speed, language, volume } = settings
+  const { voice, speed, language, volume } = settings
+  const backend = (RA_CHECK_BACKEND || settings.backend) as typeof settings.backend
+  const volumeRef = useRef(volume)
+  volumeRef.current = volume
   useEffect(() => {
     if (!loaded) return
-    player.setVoice(workerVoice({ backend, voice, speed, lang: language }, inbox))
+    const options = { backend, voice, speed, lang: language }
+    player.setVoice(
+      backend === 'webspeech'
+        ? webSpeechVoice(options, () => volumeRef.current)
+        : workerVoice(options, inbox)
+    )
   }, [player, inbox, loaded, backend, voice, speed, language])
   useEffect(() => player.setVolume(volume), [player, volume])
   useEffect(() => () => player.stop(), [player])

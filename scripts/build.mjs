@@ -8,7 +8,10 @@ const watch = process.argv.includes('--watch')
 // `orca plugin shot` captures them. Never commit a bundle built with it.
 const shotWait = process.argv.includes('--shot-wait')
 // --autoplay-check: plays the first sentence on load and logs player states (manual audio check).
-const autoplayCheck = process.argv.includes('--autoplay-check')
+// --autoplay-check=<backend> also forces that backend, whatever the settings say.
+const checkArg = process.argv.find((a) => a.startsWith('--autoplay-check'))
+const autoplayCheck = Boolean(checkArg)
+const checkBackend = checkArg?.split('=')[1] ?? ''
 rmSync('editor/dist', { recursive: true, force: true })
 
 const options = {
@@ -27,7 +30,11 @@ const options = {
   loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file' },
   external: ['orca', 'orca/*'],
   logLevel: 'info',
-  define: { RA_SHOT_WAIT: String(shotWait), RA_AUTOPLAY_CHECK: String(autoplayCheck) }
+  define: {
+    RA_SHOT_WAIT: String(shotWait),
+    RA_AUTOPLAY_CHECK: String(autoplayCheck),
+    RA_CHECK_BACKEND: JSON.stringify(checkBackend)
+  }
 }
 
 if (watch) {
