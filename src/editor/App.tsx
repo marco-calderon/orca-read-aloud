@@ -5,7 +5,7 @@ import { DocumentView, Gutter } from './DocumentView.tsx'
 import { isFindShortcut, itemOfMatch } from './find.ts'
 import { FindBar, IS_MAC, useFind } from './FindBar.tsx'
 import { loadHighlight, type Highlight } from './highlight.ts'
-import { playItems } from './items.ts'
+import { playItems, resumeAfterSwitch, type ReadingMode } from './items.ts'
 import { Marks } from './marks.ts'
 import { BACKEND_LABELS, DEFAULTS, useSettings } from './settings.ts'
 import { Player, type PlayerState } from './player.ts'
@@ -44,6 +44,9 @@ function keepInView(scroller: HTMLElement, el: HTMLElement, smooth: boolean): vo
 
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End'])
 
+/** A key in the open reading mode list: it belongs to the list, not to the player or find. */
+const inMenu = (e: KeyboardEvent) => !!(e.target as Element | null)?.closest?.('[role="listbox"]')
+
 export function App(props: { source: DocSource; inbox: ClipInbox }) {
   const { source, inbox } = props
   const [text, setText] = useState(source.value)
@@ -74,7 +77,17 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
     [text, highlight, settings.readCodeBlocks]
   )
   const { summaryWordLimit } = settings
-  const mode = (RA_CHECK_MODE || settings.mode) as typeof settings.mode
+  // The mode the toolbar picked, until the setting it writes comes back (or fails).
+  const [chosenMode, setChosenMode] = useState<ReadingMode | null>(null)
+  useEffect(() => setChosenMode(null), [settings.mode])
+  const mode = (RA_CHECK_MODE || chosenMode || settings.mode) as ReadingMode
+  const chooseMode = (next: ReadingMode) => {
+    setChosenMode(next)
+    orca.settings.set('mode', next).catch((e: unknown) => {
+      setChosenMode(null)
+      setError(`Could not save the reading mode: ${e instanceof Error ? e.message : String(e)}`)
+    })
+  }
   const items = useMemo(() => playItems(doc, mode, summaryWordLimit), [doc, mode, summaryWordLimit])
   const playable = useMemo(() => new Set(items.map((it) => it.block)), [items])
   const toc = useMemo(() => tableOfContents(doc), [doc])
@@ -94,7 +107,17 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
 
   const player = useMemo(() => new Player(setState, setError), [])
   const rewriter = useMemo(() => new Rewriter(), [])
-  useEffect(() => player.setItems(items), [player, items])
+  // New items stop the voice. A new mode for the same document goes on from the same block.
+  const placed = useRef({ doc, items })
+  useEffect(() => {
+    const before = placed.current
+    placed.current = { doc, items }
+    const switched = before.doc === doc && before.items !== items
+    player.setItems(
+      items,
+      switched ? resumeAfterSwitch(player.current, before.items, items) : undefined
+    )
+  }, [player, doc, items])
   const { voice, speed, language, volume } = settings
   const backend = (RA_CHECK_BACKEND || settings.backend) as typeof settings.backend
   const volumeRef = useRef(volume)
@@ -146,7 +169,7 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
     const manual = () => {
       if (player.current.status !== 'idle') setFollowing(false)
     }
-    const onKey = (e: KeyboardEvent) => SCROLL_KEYS.has(e.key) && manual()
+    const onKey = (e: KeyboardEvent) => SCROLL_KEYS.has(e.key) && !inMenu(e) && manual()
     const onPointer = (e: PointerEvent) => e.target === el && manual()
     el.addEventListener('wheel', manual, { passive: true })
     el.addEventListener('touchmove', manual, { passive: true })
@@ -203,7 +226,7 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
   // Cmd+F (Ctrl+F) opens the find bar, as in Orca's preview. The bar handles its own keys.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!isFindShortcut(e, IS_MAC)) return
+      if (!isFindShortcut(e, IS_MAC) || inMenu(e)) return
       e.preventDefault()
       findRef.current.show()
     }
@@ -236,7 +259,7 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
     const onKey = (e: KeyboardEvent) => {
       if (!settingsRef.current.shortcuts || e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target as HTMLElement | null
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (target?.closest('input, textarea, select, [contenteditable="true"]') || inMenu(e)) return
       const a = actionsRef.current
       const run: Record<string, () => void> = {
         ' ': a.toggle,
@@ -335,8 +358,9 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
         empty={items.length === 0}
         following={following}
         voiceLabel={`${BACKEND_LABELS[backend]}${voice ? ` · ${voice}` : ''}`}
-        notice={mode === 'spoken' ? 'Spoken mode' : mode === 'summary' ? 'Summary mode' : null}
         tocOpen={tocOpen}
+        mode={mode}
+        onMode={chooseMode}
         actions={actions}
       />
       {error ? (

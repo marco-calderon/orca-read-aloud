@@ -68,9 +68,14 @@ export class Player {
     return this.state
   }
 
-  setItems(items: PlayItem[]): void {
+  /** New items stop the voice. With `resume` (a reading mode change), the player goes to
+   *  `resume.index` and plays again from there when `resume.play` is set. */
+  setItems(items: PlayItem[], resume?: { index: number; play: boolean }): void {
     this.stop()
     this.items = items
+    if (!resume || resume.index < 0) return
+    if (resume.play) this.play(resume.index)
+    else this.emit({ item: resume.index, word: -1 })
   }
 
   setVoice(voice: Voice): void {
