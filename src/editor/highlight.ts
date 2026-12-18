@@ -1,97 +1,93 @@
-import type { Element } from 'hast'
-import { createHighlighterCore, type HighlighterCore, type LanguageInput } from 'shiki/core'
-import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
+import type { ElementContent } from 'hast'
 
-/** Grammars loaded on demand, by the fence names people write. */
-const LANGS: Record<string, () => Promise<{ default: LanguageInput }>> = {
-  bash: () => import('@shikijs/langs/bash'),
-  c: () => import('@shikijs/langs/c'),
-  cpp: () => import('@shikijs/langs/cpp'),
-  csharp: () => import('@shikijs/langs/csharp'),
-  css: () => import('@shikijs/langs/css'),
-  diff: () => import('@shikijs/langs/diff'),
-  dockerfile: () => import('@shikijs/langs/dockerfile'),
-  go: () => import('@shikijs/langs/go'),
-  graphql: () => import('@shikijs/langs/graphql'),
-  html: () => import('@shikijs/langs/html'),
-  java: () => import('@shikijs/langs/java'),
-  javascript: () => import('@shikijs/langs/javascript'),
-  json: () => import('@shikijs/langs/json'),
-  jsonc: () => import('@shikijs/langs/jsonc'),
-  jsx: () => import('@shikijs/langs/jsx'),
-  kotlin: () => import('@shikijs/langs/kotlin'),
-  lua: () => import('@shikijs/langs/lua'),
-  make: () => import('@shikijs/langs/make'),
-  markdown: () => import('@shikijs/langs/markdown'),
-  php: () => import('@shikijs/langs/php'),
-  python: () => import('@shikijs/langs/python'),
-  ruby: () => import('@shikijs/langs/ruby'),
-  rust: () => import('@shikijs/langs/rust'),
-  scss: () => import('@shikijs/langs/scss'),
-  sql: () => import('@shikijs/langs/sql'),
-  swift: () => import('@shikijs/langs/swift'),
-  toml: () => import('@shikijs/langs/toml'),
-  tsx: () => import('@shikijs/langs/tsx'),
-  typescript: () => import('@shikijs/langs/typescript'),
-  xml: () => import('@shikijs/langs/xml'),
-  yaml: () => import('@shikijs/langs/yaml')
+// Code colors of Orca's preview: @pierre/highlights with the light-plus and dark-plus themes, as
+// `orca-hl` spans that carry both colors (markdown.css picks one for the theme). The rules follow
+// Orca's markdown-code-highlight.ts.
+
+export type Highlight = (code: string, lang: string | undefined) => ElementContent[] | null
+
+type Core = typeof import('@pierre/highlights/core')
+type Theme = NonNullable<Parameters<Core['codeToTokens']>[1]['themes']>
+
+const PLAIN = new Set(['', 'plain', 'plaintext', 'text', 'txt'])
+const MAX_LINE = 20_000
+
+function language(core: Core, lang: string | undefined): string | null {
+  const id = lang?.trim().toLowerCase() ?? ''
+  const name = id === 'ets' || id === 'arkts' ? 'typescript' : id
+  // ansi tokens drop escape bytes, so their spans cannot be cut from the source.
+  if (PLAIN.has(name) || name === 'ansi' || name === 'mermaid' || !core.isSupportedLanguage(name))
+    return null
+  return name
 }
 
-const ALIASES: Record<string, string> = {
-  sh: 'bash',
-  shell: 'bash',
-  zsh: 'bash',
-  console: 'bash',
-  'c++': 'cpp',
-  cs: 'csharp',
-  js: 'javascript',
-  mjs: 'javascript',
-  cjs: 'javascript',
-  ts: 'typescript',
-  mts: 'typescript',
-  py: 'python',
-  rb: 'ruby',
-  rs: 'rust',
-  kt: 'kotlin',
-  yml: 'yaml',
-  md: 'markdown',
-  docker: 'dockerfile',
-  makefile: 'make',
-  svg: 'xml',
-  gql: 'graphql'
+function style(html: Record<string, string> | undefined): string | undefined {
+  if (!html) return undefined
+  const parts: string[] = []
+  if (html.color) parts.push(`--orca-hl-light:${html.color}`)
+  if (html['--hls-dark']) parts.push(`--orca-hl-dark:${html['--hls-dark']}`)
+  if (parts.length === 0) return undefined
+  if (html['font-style']) parts.push(`font-style:${html['font-style']}`)
+  if (html['font-weight']) parts.push(`font-weight:${html['font-weight']}`)
+  return parts.join(';')
 }
 
-export type Highlight = (code: string, lang: string | undefined) => Element | null
-
-export function langId(lang: string | undefined): string | null {
-  if (!lang) return null
-  const id = lang.toLowerCase()
-  const resolved = ALIASES[id] ?? id
-  return resolved in LANGS ? resolved : null
-}
-
-let core: Promise<HighlighterCore> | null = null
-
-/** A highlighter that knows every language in `langs`, colored for both Orca themes. */
-export async function loadHighlight(langs: (string | undefined)[]): Promise<Highlight> {
-  core ??= createHighlighterCore({
-    themes: [import('@shikijs/themes/github-light'), import('@shikijs/themes/github-dark')],
-    langs: [],
-    engine: createJavaScriptRegexEngine()
-  })
-  const highlighter = await core
-  const wanted = [...new Set(langs.map(langId).filter((l): l is string => !!l))]
-  const missing = wanted.filter((l) => !highlighter.getLoadedLanguages().includes(l))
-  await Promise.all(missing.map(async (l) => highlighter.loadLanguage((await LANGS[l]()).default)))
+export function makeHighlight(core: Core, themes: Theme): Highlight {
   return (code, lang) => {
-    const id = langId(lang)
-    if (!id) return null
-    const root = highlighter.codeToHast(code, {
-      lang: id,
-      themes: { light: 'github-light', dark: 'github-dark' },
-      defaultColor: false
-    })
-    const pre = root.children[0]
-    return pre?.type === 'element' ? pre : null
+    const id = language(core, lang)
+    if (!id || !code) return null
+    try {
+      const { tokens } = core.codeToTokens(code.replace(/\r(?!\n)/g, ' '), {
+        lang: id as never,
+        themes,
+        tokenizeMaxLineLength: MAX_LINE
+      })
+      const out: ElementContent[] = []
+      let at = 0
+      tokens.forEach((line, i) => {
+        if (i > 0) {
+          const newline = code.startsWith('\r\n', at) ? '\r\n' : '\n'
+          out.push({ type: 'text', value: newline })
+          at += newline.length
+        }
+        for (const token of line) {
+          const text = code.slice(at, at + token.content.length)
+          at += text.length
+          const css = style(token.htmlStyle)
+          out.push(
+            css
+              ? {
+                  type: 'element',
+                  tagName: 'span',
+                  properties: { className: ['orca-hl'], style: css },
+                  children: [{ type: 'text', value: text }]
+                }
+              : { type: 'text', value: text }
+          )
+        }
+      })
+      if (at < code.length) out.push({ type: 'text', value: code.slice(at) })
+      return out
+    } catch {
+      return null
+    }
   }
+}
+
+let loading: Promise<Highlight> | null = null
+
+/** Loads the highlighter once; it knows every language Orca's preview colors. */
+export function loadHighlight(): Promise<Highlight> {
+  loading ??= (async () => {
+    const [core, light, dark, wasm] = await Promise.all([
+      import('@pierre/highlights/core'),
+      import('@pierre/highlights/themes/light-plus'),
+      import('@pierre/highlights/themes/dark-plus'),
+      import('@pierre/highlights/highlights.wasm')
+    ])
+    core.init(await WebAssembly.compile(wasm.default))
+    return makeHighlight(core, { light: light.default, dark: dark.default } as Theme)
+  })()
+  loading.catch(() => (loading = null))
+  return loading
 }

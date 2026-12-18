@@ -29,7 +29,7 @@ const options = {
   legalComments: 'none',
   chunkNames: 'chunks/[name]-[hash]',
   assetNames: 'assets/[name]-[hash]',
-  loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file' },
+  loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.wasm': 'binary' },
   external: ['orca', 'orca/*'],
   logLevel: 'info',
   define: {
