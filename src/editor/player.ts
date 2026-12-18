@@ -1,6 +1,7 @@
 import type { Span } from '../core/timing.ts'
 import { wordAt } from '../core/timing.ts'
 import type { Word } from '../core/types.ts'
+import { PREFETCH, prefetchWindow, staleClips } from './prefetch.ts'
 
 /** One sentence in reading order. */
 export type PlayItem = { block: number; sentence: number; text: string; words: Word[] }
@@ -25,9 +26,6 @@ export type Voice = ClipVoice | LiveVoice
 
 export type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused'
 export type PlayerState = { status: PlayerStatus; item: number; word: number }
-
-/** Sentences prepared ahead of the one playing. */
-const PREFETCH = 2
 
 export class Player {
   private items: PlayItem[] = []
@@ -74,6 +72,7 @@ export class Player {
   play(index: number): void {
     if (!this.voice || index < 0 || index >= this.items.length) return
     this.halt()
+    this.dropStale(index)
     const generation = ++this.generation
     this.emit({ status: 'loading', item: index, word: -1 })
     void this.run(index, generation)
@@ -163,7 +162,7 @@ export class Player {
     const voice = this.voice
     if (voice?.kind !== 'clip') return
     const ctx = this.audio()
-    for (let i = index; i <= index + PREFETCH && i < this.items.length; i += 1) {
+    for (const i of prefetchWindow(index, PREFETCH, this.items.length)) {
       if (this.clips.has(i)) continue
       const abort = new AbortController()
       const promise = voice.prepare(this.items[i], ctx, abort.signal)
@@ -174,6 +173,14 @@ export class Player {
 
   private dropBefore(index: number): void {
     for (const key of this.clips.keys()) if (key < index) this.clips.delete(key)
+  }
+
+  /** Cancels prepared sentences a jump made useless, so their requests leave the queue. */
+  private dropStale(index: number): void {
+    for (const key of staleClips(this.clips.keys(), index, PREFETCH)) {
+      this.clips.get(key)?.abort.abort()
+      this.clips.delete(key)
+    }
   }
 
   private playClip(clip: Clip, index: number, generation: number): Promise<void> {
