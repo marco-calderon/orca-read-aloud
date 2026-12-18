@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import type { ReadingMode } from './items.ts'
+import { ModeDropdown } from './ModeDropdown.tsx'
 import type { PlayerState } from './player.ts'
 import { TOC_ICON } from './TocPanel.tsx'
 
@@ -70,11 +72,12 @@ export function Toolbar(props: {
   empty: boolean
   following: boolean
   voiceLabel: string
-  notice: string | null
   tocOpen: boolean
+  mode: ReadingMode
+  onMode(mode: ReadingMode): void
   actions: ToolbarActions
 }) {
-  const { state, empty, following, voiceLabel, notice, tocOpen, actions } = props
+  const { state, empty, following, voiceLabel, tocOpen, mode, onMode, actions } = props
   const running = state.status === 'playing' || state.status === 'loading'
   const status =
     state.status === 'loading'
@@ -139,12 +142,12 @@ export function Toolbar(props: {
         {status}
       </span>
       <span className="ra-spacer" />
-      {notice ? <span className="ra-notice">{notice}</span> : null}
       {!following && state.status !== 'idle' ? (
         <Tool label="Follow the voice" keys="F" icon={ICONS.follow} onClick={actions.follow}>
           <span>Follow</span>
         </Tool>
       ) : null}
+      <ModeDropdown mode={mode} onChange={onMode} />
       <span className="ra-voice">{voiceLabel}</span>
     </div>
   )

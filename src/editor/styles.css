@@ -222,16 +222,215 @@ body {
   color: var(--orca-foreground);
 }
 
-.ra-voice,
-.ra-notice {
+.ra-voice {
   color: var(--orca-muted-foreground);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.ra-notice {
+/* Reading mode menu: the look of Orca's dropdown menus (popover surface, 12px corners, 13px
+   items, a check at the left) with the --orca-* tokens. Only opacity and transform move. */
+.ra-toolbar {
+  position: relative;
+  z-index: 30;
+}
+
+.ra-mode {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.ra-toolbar .ra-mode-trigger {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px 3px 8px;
+  border-color: transparent;
+  background: transparent;
   color: var(--orca-foreground);
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* The hover and open tint fades in like the gutter play button (100ms ease-out). */
+.ra-mode-trigger::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--orca-accent);
+  opacity: 0;
+  transition: opacity 100ms ease-out;
+}
+
+.ra-toolbar .ra-mode-trigger:hover:not(:disabled) {
+  background: transparent;
+  color: var(--orca-foreground);
+}
+
+.ra-mode-trigger:hover::before,
+.ra-mode-trigger[data-open='true']::before {
+  opacity: 1;
+}
+
+.ra-toolbar .ra-mode-trigger:active {
+  transform: scale(0.97);
+}
+
+.ra-mode-trigger:focus-visible {
+  outline: 2px solid var(--orca-ring, var(--orca-primary));
+  outline-offset: 1px;
+}
+
+.ra-mode-chevron {
+  color: var(--orca-muted-foreground);
+  transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.ra-mode-trigger[data-open='true'] .ra-mode-chevron {
+  transform: rotate(180deg);
+}
+
+.ra-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  box-sizing: border-box;
+  width: min(300px, calc(100vw - 24px));
+  padding: 6px;
+  border: 1px solid var(--orca-border);
+  border-radius: 12px;
+  background: var(--orca-popover, var(--orca-background));
+  color: var(--orca-popover-foreground, var(--orca-foreground));
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 8px 24px rgba(0, 0, 0, 0.08);
+  outline: none;
+  transform-origin: top right;
+  transition:
+    opacity 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.markdown-dark .ra-menu {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* Enter from the trigger: fade, a small scale and a small slide down. The exit is shorter. */
+@starting-style {
+  .ra-menu[data-state='open'] {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+
+.ra-menu[data-state='closed'] {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.97);
+  pointer-events: none;
+  transition-duration: 100ms;
+}
+
+.ra-menu-label {
+  padding: 5px 10px 3px;
+  color: var(--orca-muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ra-option {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 14px 1fr;
+  column-gap: 8px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 16px;
+  cursor: default;
+  user-select: none;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Orca's menu focus tint: black 8% on light, white 14% on dark. */
+.ra-option::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgba(0, 0, 0, 0.08);
+  opacity: 0;
+  transition: opacity 80ms ease-out;
+}
+
+.markdown-dark .ra-option::before {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.ra-option[data-active='true']::before {
+  opacity: 1;
+}
+
+.ra-option:active {
+  transform: scale(0.98);
+}
+
+.ra-option-check {
+  grid-row: 1 / span 2;
+  margin-top: 1px;
+  color: var(--orca-primary);
+  opacity: 0;
+  transform: scale(0.5);
+  transition:
+    opacity 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.ra-option[aria-selected='true'] .ra-option-check {
+  opacity: 1;
+  transform: none;
+}
+
+.ra-option-hint {
+  grid-column: 2;
+  margin-top: 2px;
+  color: var(--orca-muted-foreground);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+/* Reduced motion: the fades stay, the movement goes. */
+@media (prefers-reduced-motion: reduce) {
+  .ra-toolbar .ra-mode-trigger,
+  .ra-mode-chevron,
+  .ra-option,
+  .ra-option-check {
+    transition-property: opacity;
+  }
+
+  .ra-toolbar .ra-mode-trigger:active,
+  .ra-option:active,
+  .ra-option-check,
+  .ra-menu[data-state='closed'] {
+    transform: none;
+  }
+
+  @starting-style {
+    .ra-menu[data-state='open'] {
+      transform: none;
+    }
+  }
+
+  .ra-menu {
+    transition-property: opacity;
+  }
 }
 
 /* Find bar: the look of the find bar in Orca's markdown preview, with the --orca-* tokens. */
