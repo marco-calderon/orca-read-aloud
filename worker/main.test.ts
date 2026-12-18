@@ -34,7 +34,7 @@ function fakeOrca(initial: Record<string, unknown> = {}) {
     commands: { register: (id: string, fn: () => unknown) => commands.set(id, fn) },
     panels: {
       handle: (name: string, fn: Handler) => handlers.set(name, fn),
-      post: () => undefined
+      post: (_event: string, _payload: unknown): void => undefined
     }
   }
   return { orca, settings, commands, handlers }
@@ -79,4 +79,58 @@ test('the cache folder follows the platform convention', () => {
   assert.equal(cacheDir('/h', 'darwin', undefined), '/h/Library/Caches/orca-read-aloud')
   assert.equal(cacheDir('/h', 'linux', undefined), '/h/.cache/orca-read-aloud')
   assert.equal(cacheDir('/h', 'linux', '/x'), '/x/orca-read-aloud')
+})
+
+test('a cloud sentence uses the key and model from settings, then comes from the cache', async () => {
+  const fake = fakeOrca({ openaiApiKey: 'sk-test', openaiModel: 'tts-1-hd' })
+  const posts: unknown[] = []
+  fake.orca.panels.post = (_event: string, payload: unknown) => void posts.push(payload)
+  const calls: { url: string; body: Record<string, unknown> }[] = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    calls.push({ url: String(url), body: JSON.parse(String(init.body)) })
+    return new Response(new Uint8Array([1, 2, 3]))
+  }) as typeof fetch
+  try {
+    activate(fake.orca as never)
+    const input = {
+      text: 'Cloud voice test.',
+      words: ['Cloud', 'voice', 'test.'],
+      backend: 'openai',
+      voice: 'nova',
+      speed: 1,
+      lang: 'en-us'
+    }
+    const context = { panel: { id: 'p1' }, signal: new AbortController().signal }
+    const first = (await fake.handlers.get('tts.synth')!(input, context)) as Record<string, unknown>
+    assert.equal(first.cached, false)
+    assert.equal(first.mime, 'audio/mpeg')
+    assert.equal(calls[0].body.model, 'tts-1-hd')
+    assert.equal(calls[0].body.voice, 'nova')
+    assert.equal(posts.length, 1)
+    const second = (await fake.handlers.get('tts.synth')!(input, context)) as Record<
+      string,
+      unknown
+    >
+    assert.equal(second.cached, true)
+    assert.equal(calls.length, 1)
+  } finally {
+    globalThis.fetch = realFetch
+    deactivate()
+  }
+})
+
+test('a cloud sentence without a key fails with a message that names the setting', async () => {
+  const fake = fakeOrca({})
+  activate(fake.orca as never)
+  const input = { text: 'x', words: ['x'], backend: 'google', voice: '', speed: 1, lang: 'en-us' }
+  await assert.rejects(
+    async () =>
+      fake.handlers.get('tts.synth')!(input, {
+        panel: { id: 'p' },
+        signal: new AbortController().signal
+      }),
+    { message: /Google API key/ }
+  )
+  deactivate()
 })

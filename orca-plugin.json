@@ -151,6 +151,46 @@
         "default": true
       },
       {
+        "key": "openaiApiKey",
+        "title": "OpenAI API key",
+        "description": "Used when the backend is OpenAI. Stored as plain text in Orca's settings.",
+        "type": "string",
+        "default": "",
+        "placeholder": "sk-...",
+        "maxLength": 300
+      },
+      {
+        "key": "openaiModel",
+        "title": "OpenAI model",
+        "description": "tts-1, tts-1-hd or gpt-4o-mini-tts. gpt-4o-mini-tts ignores the speed setting.",
+        "type": "string",
+        "default": "tts-1",
+        "maxLength": 100
+      },
+      {
+        "key": "elevenlabsApiKey",
+        "title": "ElevenLabs API key",
+        "description": "Used when the backend is ElevenLabs. Stored as plain text in Orca's settings.",
+        "type": "string",
+        "default": "",
+        "maxLength": 300
+      },
+      {
+        "key": "elevenlabsModel",
+        "title": "ElevenLabs model",
+        "type": "string",
+        "default": "eleven_multilingual_v2",
+        "maxLength": 100
+      },
+      {
+        "key": "googleApiKey",
+        "title": "Google Cloud API key",
+        "description": "Used when the backend is Google. The key needs the Text-to-Speech API. Stored as plain text in Orca's settings.",
+        "type": "string",
+        "default": "",
+        "maxLength": 300
+      },
+      {
         "key": "pythonPath",
         "title": "Python for Kokoro",
         "description": "Python that has kokoro_onnx. Empty finds the Python of the kokoro-tts install (~/.local/bin/kokoro-tts).",

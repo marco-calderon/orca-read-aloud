@@ -3,6 +3,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SynthInput, SynthOutput } from '../src/protocol.ts'
 import { cacheKey, ClipCache, type ClipMeta } from './cache.ts'
+import { DEFAULT_MODELS, synthesizeCloud, type CloudBackend } from './cloud.ts'
 import { findKokoroPython, KokoroHelper } from './kokoro.ts'
 
 /** Base64 characters per `tts.chunk` post; Orca accepts at most 256 KiB a post. */
@@ -78,19 +79,27 @@ export default function activate(orca: OrcaWorkerApi) {
     }
   })
 
+  /** The cloud model in use, part of the cache key since it changes the audio. */
+  const modelFor = async (backend: string): Promise<string> => {
+    if (backend === 'openai') return setting('openaiModel', DEFAULT_MODELS.openai)
+    if (backend === 'elevenlabs') return setting('elevenlabsModel', DEFAULT_MODELS.elevenlabs)
+    return ''
+  }
+
   orca.panels.handle('tts.synth', async (input: SynthInput, { panel, signal }) => {
+    const model = await modelFor(input.backend)
     const key = cacheKey('audio', {
       text: input.text,
       backend: input.backend,
       voice: input.voice,
       speed: input.speed,
       lang: input.lang,
-      model: ''
+      model
     })
     let hit = cache.get(key)
     const cached = hit !== null
     if (!hit) {
-      hit = await synthesize(input, cache.pathOf(key) + '.wav', signal)
+      hit = await synthesize(input, model, cache.pathOf(key) + '.wav', signal)
       cache.put(key, hit.bytes, hit.meta)
     }
     const output: SynthOutput = {
@@ -108,11 +117,21 @@ export default function activate(orca: OrcaWorkerApi) {
 
   async function synthesize(
     input: SynthInput,
+    model: string,
     scratch: string,
     signal: AbortSignal
   ): Promise<{ bytes: Buffer; meta: ClipMeta }> {
+    if (
+      input.backend === 'openai' ||
+      input.backend === 'elevenlabs' ||
+      input.backend === 'google'
+    ) {
+      const backend: CloudBackend = input.backend
+      const apiKey = await setting(`${backend}ApiKey`, '')
+      return synthesizeCloud(backend, { ...input, apiKey, model }, fetch, signal)
+    }
     if (input.backend !== 'kokoro') {
-      throw codeError('invalid_params', `The ${input.backend} voice is not available yet.`)
+      throw codeError('invalid_params', `The ${input.backend} voice plays in the view, not here.`)
     }
     const result = await (
       await helper()
