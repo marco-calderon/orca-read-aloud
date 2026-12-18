@@ -708,3 +708,10 @@ span.ra-toc-disclosure {
     }
   }
 }
+
+.ra-toolbar-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--orca-border);
+}

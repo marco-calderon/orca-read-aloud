@@ -292,9 +292,8 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
   useEffect(() => {
     const el = scroller.current
     if (!tocOpen || !el) return
-    let frame = 0
+    // The browser sends at most one scroll event per frame, so each one measures.
     const measure = () => {
-      frame = 0
       const view = el.getBoundingClientRect()
       const tops = tocRows(toc, new Set()).flatMap(({ entry }) => {
         const h = body.current?.querySelector(`[data-b="${entry.block}"]`)
@@ -302,15 +301,9 @@ export function App(props: { source: DocSource; inbox: ClipInbox }) {
       })
       setViewHeading(headingAt(tops, Math.max(24, view.height * 0.15)))
     }
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(measure)
-    }
     measure()
-    el.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      el.removeEventListener('scroll', onScroll)
-      cancelAnimationFrame(frame)
-    }
+    el.addEventListener('scroll', measure, { passive: true })
+    return () => el.removeEventListener('scroll', measure)
   }, [tocOpen, toc])
   const readingFollowed = state.status !== 'idle' && following && settings.autoScroll
   const tocActive =

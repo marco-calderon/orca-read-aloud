@@ -87,6 +87,13 @@ export function Toolbar(props: {
   return (
     <div className="ra-toolbar" role="toolbar" aria-label="Read aloud">
       <Tool
+        label="Table of Contents"
+        icon={TOC_ICON}
+        pressed={tocOpen}
+        onClick={actions.toggleToc}
+      />
+      <span className="ra-toolbar-divider" aria-hidden="true" />
+      <Tool
         label="Previous block"
         keys="ArrowUp"
         icon={ICONS.prevBlock}
@@ -139,12 +146,6 @@ export function Toolbar(props: {
         </Tool>
       ) : null}
       <span className="ra-voice">{voiceLabel}</span>
-      <Tool
-        label="Table of Contents"
-        icon={TOC_ICON}
-        pressed={tocOpen}
-        onClick={actions.toggleToc}
-      />
     </div>
   )
 }
